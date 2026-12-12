@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { unwatchFile, watchFile } from 'node:fs';
+import { statSync } from 'node:fs';
 import {
   loadConfig,
   ensureConfig,
@@ -352,6 +352,15 @@ async function runWebCommand(args) {
   await new Promise(() => {});
 }
 
+function readFileSignature(path) {
+  try {
+    const stats = statSync(path);
+    return `${stats.ino}:${stats.size}:${stats.mtimeMs}:${stats.ctimeMs}`;
+  } catch {
+    return null;
+  }
+}
+
 async function runWatch(args) {
   const { createWatcher, pushEvent } = await import('../src/watch.mjs');
   const { renderDashboard } = await import('../src/renderer.mjs');
@@ -375,6 +384,8 @@ async function runWatch(args) {
     return;
   }
 
+  // 在读配置前同步记录盘上文件签名，避免异步 watchFile 初始化晚于外部写入导致漏掉首轮变更
+  let lastConfigSignature = readFileSignature(CONFIG_PATH);
   const loaded = loadEnabledOrExit(args);
   if (!loaded) return;
 
@@ -484,14 +495,16 @@ async function runWatch(args) {
     watcher.refreshQuota();
   };
 
-  // 用 watchFile（轮询 stat）而不是 watch：编辑器「写临时文件再改名」的保存方式
-  // 会让 fs.watch 的句柄失效，watchFile 不受影响
-  watchFile(CONFIG_PATH, { interval: 2000 }, (curr, prev) => {
-    // mtimeMs 为 0 表示文件此刻不存在，是保存过程中的中间态，等下一次回调
-    if (curr.mtimeMs === 0) return;
-    if (curr.mtimeMs === prev.mtimeMs && curr.size === prev.size) return;
+  // 轮询 stat 而不是 fs.watch / fs.watchFile：
+  // 1) 编辑器「写临时文件再改名」会让 fs.watch 句柄失效；
+  // 2) fs.watchFile 的首次基准 stat 走 libuv 线程池异步执行，易与启动后立刻写入竞态漏变更。
+  const configPollTimer = setInterval(() => {
+    const nextSignature = readFileSignature(CONFIG_PATH);
+    // 文件此刻不存在是保存过程中的中间态，保留旧签名等下一轮
+    if (!nextSignature || nextSignature === lastConfigSignature) return;
+    lastConfigSignature = nextSignature;
     reloadConfig();
-  });
+  }, 2000);
 
   let stopped = false;
   const stop = () => {
@@ -502,7 +515,7 @@ async function runWatch(args) {
     if (process.stdin.isTTY) process.stdin.setRawMode(false);
     clearInterval(quotaTimer);
     clearInterval(tokenTimer);
-    unwatchFile(CONFIG_PATH);
+    clearInterval(configPollTimer);
     writer.clear();
     stream.write(SHOW_CURSOR);
     process.exit(0);
