@@ -78,11 +78,13 @@ test('所有 Provider 的敏感配置都可由环境变量提供并自动启用'
     LLM_USAGE_GLM_COOKIE: 'glm-cookie-secret',
     LLM_USAGE_CODEX_ACCESS_TOKEN: 'codex-secret',
     LLM_USAGE_CLAUDE_ACCESS_TOKEN: 'claude-secret',
+    LLM_USAGE_GROK_AUTH_PATH: '/tmp/grok-auth.json',
   });
 
-  for (const provider of ['kimi', 'glm', 'codex', 'claude']) {
+  for (const provider of ['kimi', 'glm', 'codex', 'claude', 'grok']) {
     assert.equal(config.providers[provider].enabled, true);
   }
+  assert.equal(config.providers.grok.auth_path, '/tmp/grok-auth.json');
   assert.deepEqual(getProviderSecrets(config).sort(), [
     'claude-secret',
     'codex-secret',

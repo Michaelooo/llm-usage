@@ -9,14 +9,19 @@ import {
 } from '../src/config.mjs';
 import { getEnabledProviders, listProviderNames } from '../src/providers/index.mjs';
 import {
-  printOverviewHeader, printTokenHeader, printProvider, computeColumnWidths, computeMetaWidths,
+  printOverviewHeader, printWeekSection, printTokenHeader, printProvider, computeColumnWidths, computeMetaWidths,
   renderJson,
   printError, printQuotaHeading, printTokenUsage, printTokenError,
 } from '../src/renderer.mjs';
-import { fetchTodayTokenUsage, runTokscale } from '../src/tokscale.mjs';
+import { fetchTodayTokenUsage, fetchUsageHistory, runTokscale } from '../src/tokscale.mjs';
 import { createLoadingIndicator } from '../src/progress.mjs';
 import { redactSecrets, oneLine, COLORS, DIM, RESET } from '../src/utils.mjs';
 import { canRunInteractiveSetup } from '../src/runtime.mjs';
+import { WEEK_TRACK_FRAME_MS } from '../src/week.mjs';
+import {
+  shouldCheckForUpdates, checkForUpdates, formatUpdateHints, performUpdate,
+  getInstalledVersion, isNewerVersion,
+} from '../src/update.mjs';
 
 function parsePositiveInt(value, flag) {
   const number = Number(value);
@@ -42,6 +47,7 @@ function parseArgs(argv) {
     webCommand: false,
     webPort: 0,
     webOpen: true,
+    update: false,
   };
 
   if (argv[0] === 'token') {
@@ -76,6 +82,7 @@ function parseArgs(argv) {
     else if (arg === '--token-interval') {
       args.tokenIntervalSec = parsePositiveInt(argv[++i], '--token-interval');
     }
+    else if (arg === '--update') args.update = true;
     else if (arg === '--list-providers') {
       console.log(listProviderNames().join('\n'));
       process.exit(0);
@@ -94,23 +101,74 @@ function printHelp() {
   -j, --json              输出 JSON 格式
   -c, --config            显示配置文件路径
   -w, --watch             定时刷新模式，原地重绘并显示变化量（Ctrl-C 退出）
+                          ←/→ 或 1-4 切换 今日/近7天/本月/今年，↑/↓ 选择某一天，q 退出
       --interval <秒>     watch 下额度刷新间隔（默认 60，最小 10）
       --token-interval <秒> watch 下 Token 统计间隔（默认 900，最小 60）
       --setup             交互式配置 provider（启用/填 Key，保留已填值）
+      --update            检查并升级到最新版（保留配置）
       --list-providers    列出所有支持的 provider
   -h, --help              显示帮助
 
 子命令:
   token                   查看本机 Token 消耗；其余参数交给 Tokscale
-  web [--port N]          打开本地网页配置面板（--no-open 只打印地址，不拉起浏览器）
+  web [--port N]          打开本地资源分析工作台与配置面板（--no-open 只打印地址，不拉起浏览器）
 
-直接运行 llm-usage 时，会同时显示模型额度和今天的 Token 消耗。
+直接运行 llm-usage 时，会同时显示工作日进度、模型额度和今天的 Token 消耗。
 
 配置热重载：config.yaml 改动后，正在运行的 watch 会自动重载，无需重启。
 网页面板保存、llm-usage --setup、手工编辑文件都算改动。
 
 配置文件: ${CONFIG_PATH}
 `);
+}
+
+// 非阻塞版本检查：网络异常返回 null，调用方按「无结果」处理
+function startUpdateCheck(args, config) {
+  if (!shouldCheckForUpdates({ args })) return null;
+  return checkForUpdates()
+    .then(result => {
+      const installed = getInstalledVersion();
+      const installedIsLatest = installed ? !isNewerVersion(result?.tool?.latest, installed) : false;
+      if (config?.update?.auto && result?.tool?.hasUpdate && !installedIsLatest) {
+        void performUpdate({ currentVersion: installed || result.currentVersion }).catch(() => {});
+        return { ...result, autoUpdating: true };
+      }
+      return result;
+    })
+    .catch(() => null);
+}
+
+function printUpdateHints(result) {
+  if (!result || result.autoUpdating) return;
+  for (const hint of formatUpdateHints(result)) {
+    console.log(`\n${COLORS.yellow}↑${RESET} ${hint}`);
+  }
+}
+
+async function runUpdateCommand() {
+  try {
+    const result = await performUpdate({ log: line => console.log(line) });
+    if (!result.updated) {
+      if (result.tokscaleBlocked) {
+        const blocked = result.tokscaleBlocked;
+        console.log(`\n${COLORS.yellow}↑${RESET} 内置 tokscale ${blocked.latest} 已发布，当前平台二进制包尚未同步（当前 ${blocked.binaryLatest}），暂不可升级。`);
+        console.log(`${DIM}平台包同步后再运行 llm-usage --update 即可。${RESET}`);
+        return;
+      }
+      console.log(`\n已是最新版本 ${result.latest}。`);
+      return;
+    }
+    if (result.dependencyOnly) {
+      console.log(`\n${COLORS.green}✓${RESET} 已升级依赖 @tokscale/cli ${result.tokscale.from} → ${result.tokscale.to}（llm-usage 保持 ${result.version}），重新运行 llm-usage 生效。`);
+      console.log(`${DIM}配置文件未改动: ${CONFIG_PATH}${RESET}`);
+      return;
+    }
+    console.log(`\n${COLORS.green}✓${RESET} 已升级 ${result.from} → ${result.to}，重新运行 llm-usage 生效。`);
+    console.log(`${DIM}配置文件未改动: ${CONFIG_PATH}${RESET}`);
+  } catch (error) {
+    console.error(`\n更新失败: ${redactSecrets(error?.message || error)}`);
+    process.exitCode = 1;
+  }
 }
 
 async function printTokenSummary() {
@@ -171,7 +229,11 @@ async function printOverview(args) {
     return;
   }
 
-  if (!args.json) printOverviewHeader();
+  const updateCheck = startUpdateCheck(args, config);
+  if (!args.json) {
+    printOverviewHeader();
+    printWeekSection();
+  }
   const configSecrets = getProviderSecrets(config);
   const loading = createLoadingIndicator({
     tasks: [...enabled.map(({ name }) => name), 'tokens'],
@@ -245,6 +307,7 @@ async function printOverview(args) {
     printTokenError(tokenResult.reason);
   }
 
+  if (updateCheck) void updateCheck.then(printUpdateHints);
   if (hasError) process.exitCode = 1;
 }
 
@@ -278,7 +341,7 @@ async function runWebCommand(args) {
     return;
   }
 
-  console.log(`\n${COLORS.green}✓${RESET} 配置面板: ${session.url}`);
+  console.log(`\n${COLORS.green}✓${RESET} 资源分析与配置面板: ${session.url}`);
   console.log(`${DIM}链接里的令牌是本次运行专用的，仅本机可访问；按 Ctrl-C 停止${RESET}`);
   if (args.webOpen) openBrowser(session.url);
 
@@ -295,6 +358,10 @@ async function runWatch(args) {
   const {
     createAdaptiveFrameLoop, createFrameWriter, isInteractiveStream, HIDE_CURSOR, SHOW_CURSOR,
   } = await import('../src/tty.mjs');
+  const {
+    createHistoryState, readHistoryCache, writeHistoryCache, normalizeGraph, dayKey,
+    parseKeys, applyKey, transitionProgress,
+  } = await import('../src/history.mjs');
 
   const stream = process.stdout;
   if (!isInteractiveStream(stream)) {
@@ -320,21 +387,68 @@ async function runWatch(args) {
     fetchTokenUsage: fetchTodayTokenUsage,
   });
 
+  const history = createHistoryState(readHistoryCache());
   const writer = createFrameWriter(stream);
   const draw = () => writer.write(
     renderDashboard(watcher.state, {
       columns: stream.columns || 100,
       rows: stream.rows || 0,
+      history,
     }),
   );
+
+  // 历史天数不会再变，今天的数字由今日轮询覆盖，所以历史查询每天最多跑一次
+  let historyCheckedDay = null;
+  const refreshHistory = async () => {
+    const today = dayKey(new Date());
+    if (history.pending || history.fetchedDay === today || historyCheckedDay === today) return;
+    historyCheckedDay = today;
+    history.pending = true;
+    draw();
+    try {
+      history.days = normalizeGraph(await fetchUsageHistory());
+      history.fetchedDay = today;
+      history.error = null;
+      try {
+        writeHistoryCache(history.days);
+      } catch {} // 缓存写不进去只影响下次启动的首屏速度
+    } catch (error) {
+      history.error = { message: oneLine(error.message) };
+    }
+    history.pending = false;
+    draw();
+  };
+  // 排在今日统计之后，避免两个 tokscale 进程同时扫盘
+  const refreshTokenAndHistory = () => watcher.refreshToken().then(refreshHistory);
+
+  // 过渡动画只在按键后的几百毫秒内加密重绘，放完就停，不留常驻定时器
+  let transitionTimer;
+  const playTransition = () => {
+    clearTimeout(transitionTimer);
+    draw();
+    if (transitionProgress(history) < 1) transitionTimer = setTimeout(playTransition, 40);
+  };
+
+  const updateCheck = startUpdateCheck(args, loaded.config);
+  if (updateCheck) {
+    void updateCheck.then(result => {
+      if (!result || result.autoUpdating) return;
+      const hints = formatUpdateHints(result);
+      for (const hint of hints) pushEvent(watcher.state, hint, Date.now(), 'warn');
+      if (hints.length > 0) draw();
+    });
+  }
 
   stream.write(HIDE_CURSOR);
   const frameLoop = createAdaptiveFrameLoop({
     draw,
-    isActive: () => watcher.state.quota.pending || watcher.state.token.pending,
+    isActive: () => watcher.state.quota.pending || watcher.state.token.pending || history.pending,
+    // 顶部的周进度一直在流动，空闲时也得按动效的节奏重画。渲染一帧约 1ms，
+    // 帧写入器只重写内容变化的行，空闲时实际只有周进度和倒计时两行在动
+    idleIntervalMs: WEEK_TRACK_FRAME_MS,
   });
   let quotaTimer = setInterval(() => { watcher.refreshQuota(); }, intervals.quotaIntervalSec * 1000);
-  let tokenTimer = setInterval(() => { watcher.refreshToken(); }, intervals.tokenIntervalSec * 1000);
+  let tokenTimer = setInterval(refreshTokenAndHistory, intervals.tokenIntervalSec * 1000);
 
   // 配置文件改动后就地重载，不必重启 watch。网页面板保存、--setup、手工编辑都走这条路径。
   const reloadConfig = () => {
@@ -361,7 +475,7 @@ async function runWatch(args) {
     }
     if (nextIntervals.tokenIntervalSec !== intervals.tokenIntervalSec) {
       clearInterval(tokenTimer);
-      tokenTimer = setInterval(() => { watcher.refreshToken(); }, nextIntervals.tokenIntervalSec * 1000);
+      tokenTimer = setInterval(refreshTokenAndHistory, nextIntervals.tokenIntervalSec * 1000);
     }
     intervals = nextIntervals;
 
@@ -384,6 +498,8 @@ async function runWatch(args) {
     if (stopped) return;
     stopped = true;
     frameLoop.stop();
+    clearTimeout(transitionTimer);
+    if (process.stdin.isTTY) process.stdin.setRawMode(false);
     clearInterval(quotaTimer);
     clearInterval(tokenTimer);
     unwatchFile(CONFIG_PATH);
@@ -395,9 +511,24 @@ async function runWatch(args) {
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 
+  // raw 模式下 Ctrl+C 不再产生 SIGINT，由按键处理接管退出
+  if (process.stdin.isTTY) {
+    process.stdin.setRawMode(true);
+    process.stdin.setEncoding('utf8');
+    process.stdin.on('data', chunk => {
+      const now = Date.now();
+      const keys = parseKeys(chunk);
+      if (keys.includes('quit')) {
+        stop();
+        return;
+      }
+      if (keys.map(key => applyKey(history, key, now)).some(Boolean)) playTransition();
+    });
+  }
+
   draw();
   watcher.refreshQuota();
-  watcher.refreshToken();
+  void refreshTokenAndHistory();
 
   // 定时器保持进程存活，直到 SIGINT
   await new Promise(() => {});
@@ -405,6 +536,11 @@ async function runWatch(args) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+
+  if (args.update) {
+    await runUpdateCommand();
+    return;
+  }
 
   if (args.webCommand) {
     await runWebCommand(args);

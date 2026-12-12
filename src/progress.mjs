@@ -7,6 +7,7 @@ const RACERS = {
   glm: { label: 'GLM', emoji: '🐼', stepMs: 300 },
   codex: { label: 'Codex', emoji: '🦊', stepMs: 220 },
   claude: { label: 'Claude', emoji: '🐱', stepMs: 240 },
+  grok: { label: 'Grok', emoji: '🐺', stepMs: 260 },
   tokens: { label: 'Tokens', emoji: '🤖', stepMs: 280 },
 };
 

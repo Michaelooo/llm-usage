@@ -29,13 +29,13 @@ function rawRequest(port, path, { method = 'GET', headers = {}, body } = {}) {
   });
 }
 
-async function withServer(stored, run) {
+async function withServer(stored, run, options = {}) {
   const configPath = join(mkdtempSync(join(tmpdir(), 'llm-usage-web-')), 'config.yaml');
   if (stored) saveStoredConfig(stored, configPath);
-  const session = await startWebServer({ port: 0, configPath, env: {} });
-  const call = (path, options = {}) => rawRequest(session.port, path, {
-    ...options,
-    headers: { 'x-auth-token': session.token, ...(options.headers || {}) },
+  const session = await startWebServer({ port: 0, configPath, env: {}, ...options });
+  const call = (path, reqOptions = {}) => rawRequest(session.port, path, {
+    ...reqOptions,
+    headers: { 'x-auth-token': session.token, ...(reqOptions.headers || {}) },
   });
   try {
     await run({ session, configPath, call });
@@ -48,16 +48,22 @@ test('没有令牌的接口调用一律 401', async () => {
   await withServer(baseConfig, async ({ session }) => {
     assert.equal((await rawRequest(session.port, '/api/config')).status, 401);
     assert.equal((await rawRequest(session.port, '/')).status, 401);
+    assert.equal((await rawRequest(session.port, '/config')).status, 401);
     assert.equal((await rawRequest(session.port, '/api/config', { headers: { 'x-auth-token': 'nope' } })).status, 401);
   });
 });
 
-test('带令牌的页面请求返回配置面板', async () => {
+test('带令牌的主入口返回资源分析工作台，/config 返回配置面板', async () => {
   await withServer(baseConfig, async ({ session }) => {
-    const page = await rawRequest(session.port, `/?t=${session.token}`);
-    assert.equal(page.status, 200);
-    assert.match(page.text, /llm-usage 配置/);
-    assert.equal(page.text.includes('sk-kimi-secret-value'), false);
+    const dashboard = await rawRequest(session.port, `/?t=${session.token}`);
+    assert.equal(dashboard.status, 200);
+    assert.match(dashboard.text, /llm-usage 资源分析/);
+    assert.equal(dashboard.text.includes('sk-kimi-secret-value'), false);
+
+    const configPage = await rawRequest(session.port, `/config?t=${session.token}`);
+    assert.equal(configPage.status, 200);
+    assert.match(configPage.text, /llm-usage 配置/);
+    assert.equal(configPage.text.includes('sk-kimi-secret-value'), false);
   });
 });
 
@@ -182,4 +188,61 @@ test('测试连接优先用表单里刚填的新密钥', () => {
     name: 'kimi', originalName: 'kimi', type: 'kimi', fields: { api_key: 'sk-typed-just-now' },
   });
   assert.equal(merged.config.api_key, 'sk-typed-just-now');
+});
+
+test('分析 API 复用鉴权并传递校验后的范围与刷新标记', async () => {
+  const calls = [];
+  let closed = false;
+  const snapshot = { version: 1, range: { since: '2026-11-03', until: '2026-12-02' }, entries: [], totals: { tokens: 0 } };
+  const analyticsService = {
+    get: async options => { calls.push(options); return snapshot; },
+    close: () => { closed = true; },
+  };
+  await withServer(baseConfig, async ({ session, call }) => {
+    const noToken = await rawRequest(session.port, '/api/analytics?since=2026-11-03&until=2026-12-02');
+    assert.equal(noToken.status, 401);
+    const wrongHost = await rawRequest(session.port, '/api/analytics?since=2026-11-03&until=2026-12-02', {
+      headers: { host: 'attacker.example.com', 'x-auth-token': session.token },
+    });
+    assert.equal(wrongHost.status, 403);
+
+    const response = await call('/api/analytics?since=2026-11-03&until=2026-12-02&refresh=1');
+    assert.equal(response.status, 200);
+    assert.deepEqual(JSON.parse(response.text), snapshot);
+    assert.deepEqual(calls, [{ since: '2026-11-03', until: '2026-12-02', refresh: true }]);
+  }, { analyticsService });
+  assert.equal(closed, true);
+});
+
+test('分析 API 对非法范围返回 400，对内部错误隐藏路径', async () => {
+  const analyticsService = {
+    get: async ({ since }) => {
+      if (since === 'bad') {
+        const error = new Error('日期必须使用 YYYY-MM-DD');
+        error.code = 'INVALID_ANALYTICS_RANGE';
+        throw error;
+      }
+      throw new Error('read failed at /Users/private/session.jsonl');
+    },
+    close: () => {},
+  };
+  await withServer(baseConfig, async ({ call }) => {
+    const invalid = await call('/api/analytics?since=bad&until=2026-12-02');
+    assert.equal(invalid.status, 400);
+    const failed = await call('/api/analytics?since=2026-11-03&until=2026-12-02');
+    assert.equal(failed.status, 500);
+    assert.equal(failed.text.includes('/Users/private'), false);
+    assert.equal(failed.text.includes('read failed at'), false);
+  }, { analyticsService });
+});
+
+test('共享视图模块无数据可读，但仍拒绝非回环 Host', async () => {
+  await withServer(baseConfig, async ({ session }) => {
+    const response = await rawRequest(session.port, '/analytics-view.mjs');
+    assert.equal(response.status, 200);
+    assert.match(response.text, /filterAnalyticsEntries/);
+    assert.equal(response.text.includes('sk-kimi-secret-value'), false);
+    const wrongHost = await rawRequest(session.port, '/analytics-view.mjs', { headers: { host: 'attacker.example.com' } });
+    assert.equal(wrongHost.status, 403);
+  });
 });

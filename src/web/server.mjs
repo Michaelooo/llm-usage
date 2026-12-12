@@ -1,4 +1,4 @@
-// 本地配置面板的 HTTP 服务。只绑 127.0.0.1，全部接口用一次性 token 鉴权——
+// 本地资源分析与配置面板的 HTTP 服务。只绑 127.0.0.1，全部接口用一次性 token 鉴权——
 // 页面能读写 API Key，不加这层的话同机任意进程/网页都能把 Key 拿走。
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -12,7 +12,9 @@ import {
   saveStoredConfig,
 } from '../config.mjs';
 import { PROVIDERS } from '../providers/index.mjs';
+import { fetchTokscaleAnalyticsReports } from '../tokscale.mjs';
 import { redactSecrets } from '../utils.mjs';
+import { createAnalyticsService } from './analytics.mjs';
 import {
   applyFormToStored,
   buildConfigView,
@@ -22,6 +24,8 @@ import {
 } from './schema.mjs';
 
 const APP_HTML = new URL('./app.html', import.meta.url);
+const DASHBOARD_HTML = new URL('./dashboard.html', import.meta.url);
+const ANALYTICS_VIEW_MODULE = new URL('./analytics-view.mjs', import.meta.url);
 const MAX_BODY_BYTES = 1024 * 1024;
 const TEST_TIMEOUT_MS = 20000;
 
@@ -124,12 +128,15 @@ function withTimeout(promise, ms) {
   ]);
 }
 
+function providerFor(context, type) {
+  return context.providerOverrides[type] || PROVIDERS[type];
+}
+
 async function handleGetConfig(res, { configPath, env }) {
   const stored = loadStoredConfig(configPath);
   try {
     sendJson(res, 200, buildConfigView({ stored, env, configPath }));
   } catch (error) {
-    // resolveConfig 会在实例 type 写错时抛错：如实告诉用户要先手工修配置文件
     sendJson(res, 500, { error: `读取配置失败：${error.message}` });
   }
 }
@@ -187,7 +194,8 @@ async function handleSaveConfig(req, res, { configPath }) {
   sendJson(res, 200, { ok: true, configPath, backupPath: backup });
 }
 
-async function handleTestProvider(req, res, { configPath }) {
+async function handleTestProvider(req, res, context) {
+  const { configPath } = context;
   let entry;
   try {
     entry = JSON.parse(await readBody(req));
@@ -198,7 +206,7 @@ async function handleTestProvider(req, res, { configPath }) {
 
   const stored = loadStoredConfig(configPath);
   const { type, config } = buildTestConfig(stored, entry);
-  const provider = PROVIDERS[type];
+  const provider = providerFor(context, type);
   if (!provider) {
     sendJson(res, 400, { error: `未知的 provider 类型：${type || '(空)'}` });
     return;
@@ -216,6 +224,28 @@ async function handleTestProvider(req, res, { configPath }) {
   }
 }
 
+async function handleAnalytics(res, url, context) {
+  const refreshValue = url.searchParams.get('refresh') || '0';
+  if (!['0', '1'].includes(refreshValue)) {
+    sendJson(res, 400, { error: 'refresh 只能是 0 或 1' });
+    return;
+  }
+  try {
+    const snapshot = await context.analyticsService.get({
+      since: url.searchParams.get('since') || '',
+      until: url.searchParams.get('until') || '',
+      refresh: refreshValue === '1',
+    });
+    sendJson(res, 200, snapshot);
+  } catch (error) {
+    if (error?.code === 'INVALID_ANALYTICS_RANGE') {
+      sendJson(res, 400, { error: error.message });
+      return;
+    }
+    sendJson(res, 500, { error: '分析数据读取失败，请重试' });
+  }
+}
+
 function createHandler(context) {
   return async function handle(req, res) {
     const { port, token } = context;
@@ -226,13 +256,32 @@ function createHandler(context) {
       return;
     }
 
-    if (url.pathname === '/') {
+    if (url.pathname === '/analytics-view.mjs' && req.method === 'GET') {
+      res.writeHead(200, {
+        'Content-Type': 'text/javascript; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.end(readFileSync(ANALYTICS_VIEW_MODULE));
+      return;
+    }
+
+    const pages = {
+      '/': DASHBOARD_HTML,
+      '/config': APP_HTML,
+    };
+    if (pages[url.pathname]) {
       if (url.searchParams.get('t') !== token) {
         sendText(res, 401, '链接无效或已过期，请重新运行 llm-usage web');
         return;
       }
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-      res.end(readFileSync(APP_HTML));
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer',
+        'X-Frame-Options': 'DENY',
+      });
+      res.end(readFileSync(pages[url.pathname]));
       return;
     }
 
@@ -251,7 +300,9 @@ function createHandler(context) {
     }
 
     try {
-      if (req.method === 'GET' && url.pathname === '/api/config') {
+      if (req.method === 'GET' && url.pathname === '/api/analytics') {
+        await handleAnalytics(res, url, context);
+      } else if (req.method === 'GET' && url.pathname === '/api/config') {
         await handleGetConfig(res, context);
       } else if (req.method === 'GET' && url.pathname === '/api/secret') {
         handleGetSecret(res, url, context);
@@ -273,8 +324,17 @@ export function startWebServer({
   host = '127.0.0.1',
   configPath = CONFIG_PATH,
   env = process.env,
+  providerOverrides = {},
+  analyticsService = null,
 } = {}) {
-  const context = { token: randomBytes(24).toString('hex'), port, configPath, env };
+  const context = {
+    token: randomBytes(24).toString('hex'),
+    port,
+    configPath,
+    env,
+    providerOverrides,
+    analyticsService: analyticsService || createAnalyticsService({ fetchReports: fetchTokscaleAnalyticsReports }),
+  };
   const server = createServer(createHandler(context));
 
   return new Promise((resolve, reject) => {
@@ -286,7 +346,10 @@ export function startWebServer({
         port: context.port,
         token: context.token,
         url: `http://${host}:${context.port}/?t=${context.token}`,
-        close: () => new Promise(done => server.close(done)),
+        close: () => {
+          context.analyticsService.close();
+          return new Promise(done => server.close(done));
+        },
       });
     });
   });

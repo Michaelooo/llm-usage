@@ -25,12 +25,21 @@ export const DEFAULT_PROVIDERS = {
     enabled: false,
     access_token: '',
   },
+  grok: {
+    enabled: false,
+    auth_path: join(homedir(), '.grok/auth.json'),
+  },
 };
 
 // watch 为顶层配置节：刷新节奏是全局行为，不属于任何单个 provider
 export const DEFAULT_WATCH = {
   quota_interval_sec: 60,
   token_interval_sec: 900,
+};
+
+// 自动更新开关：默认关闭，开启后只在启动时静默检查并升级
+export const DEFAULT_UPDATE = {
+  auto: false,
 };
 
 // 下限防误配：额度是一个 HTTP 请求，Token 是 3~10s 的子进程扫描
@@ -61,6 +70,10 @@ export const ENV_CONFIG = {
     enabled: { name: 'LLM_USAGE_CLAUDE_ENABLED', type: 'boolean' },
     access_token: { name: 'LLM_USAGE_CLAUDE_ACCESS_TOKEN', enablesProvider: true, sensitive: true },
   },
+  grok: {
+    enabled: { name: 'LLM_USAGE_GROK_ENABLED', type: 'boolean' },
+    auth_path: { name: 'LLM_USAGE_GROK_AUTH_PATH', enablesProvider: true },
+  },
 };
 
 export function toYaml(obj, indent = 0) {
@@ -73,7 +86,12 @@ export function toYaml(obj, indent = 0) {
       lines.push(`${pad}${key}:`);
       lines.push(toYaml(val, indent + 1));
     } else if (typeof val === 'string') {
-      lines.push(`${pad}${key}: "${val.replace(/"/g, '\\"')}"`);
+      const escaped = val
+        .replace(/\\/g, '\\\\')
+        .replace(/"/g, '\\"')
+        .replace(/\n/g, '\\n')
+        .replace(/\r/g, '\\r');
+      lines.push(`${pad}${key}: "${escaped}"`);
     } else {
       lines.push(`${pad}${key}: ${val}`);
     }
@@ -81,23 +99,49 @@ export function toYaml(obj, indent = 0) {
   return lines.join('\n');
 }
 
+function stripYamlComment(raw) {
+  let inQuotes = false;
+  let escaped = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (inQuotes && ch === '\\') {
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+      continue;
+    }
+    if (ch === '#' && !inQuotes) return raw.slice(0, i);
+  }
+  return raw;
+}
+
 function parseScalar(value) {
   if (value === 'true') return true;
   if (value === 'false') return false;
-  if (value.startsWith('"') && value.endsWith('"')) {
-    return value.slice(1, -1).replace(/\\"/g, '"');
+  if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) {
+    return value.slice(1, -1).replace(/\\([\\"nr])/g, (_, ch) => {
+      if (ch === 'n') return '\n';
+      if (ch === 'r') return '\r';
+      return ch;
+    });
   }
   if (/^-?\d+(\.\d+)?$/.test(value)) return Number(value);
   return value;
 }
 
-// 按缩进维护容器栈，支持任意顶层键（providers / watch / 未来新增的节）
+// 按缩进维护容器栈，支持任意顶层键（providers / watch / update / 未来新增的节）
 function parseYaml(text) {
   const root = {};
   const stack = [root];
 
-  for (const raw of text.split('\n')) {
-    const line = raw.split('#')[0];
+  for (const rawLine of text.split('\n')) {
+    const line = stripYamlComment(rawLine.replace(/\r$/, '')).trimEnd();
     if (!line.trim()) continue;
 
     const keyMatch = line.match(/^(\s*)([\w-]+):\s*(.*)$/);
@@ -130,6 +174,7 @@ export function buildDefaultConfig() {
       Object.entries(DEFAULT_PROVIDERS).map(([name, provider]) => [name, { ...provider }]),
     ),
     watch: { ...DEFAULT_WATCH },
+    update: { ...DEFAULT_UPDATE },
   };
 }
 
@@ -238,7 +283,7 @@ export function resolveConfig(storedConfig = {}, env = process.env) {
     // 额外实例紧跟它的 type 插入，看板上同类账号才会相邻。
     // 环境变量是全局单值，让它同时覆盖多个实例只会串号，所以实例只读 config.yaml。
     for (const [instanceName, storedInstance] of Object.entries(storedProviders)) {
-      if (defaults[instanceName]) continue;
+      if (Object.hasOwn(defaults, instanceName)) continue;
       if (storedInstance?.type !== providerName) continue;
       providers[instanceName] = { ...defaultProvider, ...storedInstance };
     }
@@ -246,13 +291,21 @@ export function resolveConfig(storedConfig = {}, env = process.env) {
 
   // 配置文件也可能从其他版本迁移：未知段落跳过并提示，不能阻塞其余 provider。
   for (const instanceName of Object.keys(storedProviders)) {
-    if (providers[instanceName]) continue;
+    if (Object.hasOwn(providers, instanceName)) continue;
     console.error(
       `忽略未知 provider: ${instanceName}（type 缺失或无效，可用值 ${Object.keys(defaults).join(', ')}）`,
     );
   }
 
-  return { providers, watch: resolveWatchSection(storedConfig?.watch, env) };
+  return {
+    providers,
+    watch: resolveWatchSection(storedConfig?.watch, env),
+    update: resolveUpdateSection(storedConfig?.update),
+  };
+}
+
+function resolveUpdateSection(storedUpdate) {
+  return { auto: storedUpdate?.auto === true };
 }
 
 function resolveWatchSection(storedWatch, env) {

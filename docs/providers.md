@@ -1,6 +1,6 @@
 # Provider 配置说明
 
-本项目内置四个 provider：Kimi Coding、GLM Coding Pro、Codex 和 Claude Code。
+本项目内置五个公网 provider：Kimi Coding、GLM Coding Pro、Codex、Claude Code 和 Grok（SuperGrok）。
 这些 provider 读取的是各家客户端使用的用量接口，接口可能变化或失效，使用前请自行确认服务商的规则。
 
 ## 通用配置项
@@ -11,13 +11,22 @@
 | --- | --- |
 | `enabled` | 是否启用，`true` 或 `false` |
 | `label` | 看板上的显示名；不填则使用 provider 默认名称 |
+| `type` | 额外账号实例必填，指向要复用的内置 provider 实现名 |
 
 顶层 `watch` 控制刷新节奏：
 
 | 字段 | 默认值 | 最小值 | 说明 |
 | --- | ---: | ---: | --- |
-| `quota_interval_sec` | 60 | 10 | 额度 HTTP 请求的刷新间隔 |
-| `token_interval_sec` | 900 | 60 | 本地 Token 统计的刷新间隔 |
+| `quota_interval_sec` | 60 | 10 | 额度 HTTP 请求的刷新间隔（环境变量 `LLM_USAGE_WATCH_QUOTA_INTERVAL_SEC`） |
+| `token_interval_sec` | 900 | 60 | 本地 Token 统计的刷新间隔（环境变量 `LLM_USAGE_WATCH_TOKEN_INTERVAL_SEC`） |
+
+顶层 `update` 控制自动更新：
+
+| 字段 | 默认值 | 说明 |
+| --- | --- | --- |
+| `auto` | `false` | 设为 `true` 时，交互模式启动检测到新版本后在后台静默升级 |
+
+---
 
 ## Kimi Coding
 
@@ -30,7 +39,12 @@ providers:
 
 | 字段 | 必填 | 环境变量 | 说明 |
 | --- | --- | --- | --- |
-| `api_key` | 是 | `LLM_USAGE_KIMI_API_KEY` | Kimi Coding API Key |
+| `enabled` | 是 | `LLM_USAGE_KIMI_ENABLED` | 是否启用 |
+| `api_key` | 是 | `LLM_USAGE_KIMI_API_KEY` | Kimi Coding API Key（设置后自动启用） |
+
+接口返回周限额与 5 小时滑动窗口限额。
+
+---
 
 ## GLM Coding Pro
 
@@ -44,8 +58,13 @@ providers:
 
 | 字段 | 必填 | 环境变量 | 说明 |
 | --- | --- | --- | --- |
-| `api_key` | 是 | `LLM_USAGE_GLM_API_KEY` | Authorization 头里的字符串 |
-| `cookie` | 否 | `LLM_USAGE_GLM_COOKIE` | 部分账号需要的 cookie，没有可留空 |
+| `enabled` | 是 | `LLM_USAGE_GLM_ENABLED` | 是否启用 |
+| `api_key` | 是 | `LLM_USAGE_GLM_API_KEY` | `Authorization` 头里的字符串（设置后自动启用） |
+| `cookie` | 否 | `LLM_USAGE_GLM_COOKIE` | 部分账号需要的 `acw_tc` cookie，没有可留空 |
+
+接口返回月度 MCP 调用次数（`TIME_LIMIT`）与 5 小时 Token 限额（`TOKENS_LIMIT`）。
+
+---
 
 ## Codex（ChatGPT Plus）
 
@@ -59,8 +78,16 @@ providers:
 
 | 字段 | 必填 | 环境变量 | 说明 |
 | --- | --- | --- | --- |
-| `access_token` | 否 | `LLM_USAGE_CODEX_ACCESS_TOKEN` | 留空则从本地 auth 文件读取 |
-| `auth_path` | 否 | `LLM_USAGE_CODEX_AUTH_PATH` | 默认 `~/.codex/auth.json` |
+| `enabled` | 是 | `LLM_USAGE_CODEX_ENABLED` | 是否启用 |
+| `access_token` | 否 | `LLM_USAGE_CODEX_ACCESS_TOKEN` | OAuth access token；配置后不读取 `auth_path`（设置后自动启用） |
+| `auth_path` | 否 | `LLM_USAGE_CODEX_AUTH_PATH` | 默认 `~/.codex/auth.json`（设置后自动启用） |
+
+注意事项：
+- 需要本机安装并登录过 [Codex CLI](https://github.com/openai/codex)
+- 优先使用 `access_token`，留空时读取 `auth_path` 里的 `tokens.access_token`
+- 需要代理时可通过 `HTTPS_PROXY` 环境变量转发请求
+
+---
 
 ## Claude Code（Claude Pro/Max）
 
@@ -73,7 +100,39 @@ providers:
 
 | 字段 | 必填 | 环境变量 | 说明 |
 | --- | --- | --- | --- |
-| `access_token` | 否 | `LLM_USAGE_CLAUDE_ACCESS_TOKEN` | 留空则读取本机 Claude Code 凭证 |
+| `enabled` | 是 | `LLM_USAGE_CLAUDE_ENABLED` | 是否启用 |
+| `access_token` | 否 | `LLM_USAGE_CLAUDE_ACCESS_TOKEN` | OAuth access token；留空则读取本机 Claude Code 凭证（设置后自动启用） |
+
+注意事项：
+- 需要本机登录过 Claude Code 且订阅 Pro/Max
+- 未显式配置 `access_token` 时，按当前系统用户名从 macOS Keychain（`Claude Code-credentials`）读取，老版本回退 `~/.claude/.credentials.json`
+- 实时接口出现瞬时网络异常（`fetch failed`）会自动重试一次；接口失败时直接展示错误，不使用旧缓存冒充实时额度
+- 返回 5 小时窗口与 7 天窗口的用量百分比，需要代理时走 `HTTPS_PROXY`
+
+---
+
+## Grok（SuperGrok 会员）
+
+```yaml
+providers:
+  grok:
+    enabled: true
+    auth_path: "~/.grok/auth.json"
+```
+
+| 字段 | 必填 | 环境变量 | 说明 |
+| --- | --- | --- | --- |
+| `enabled` | 是 | `LLM_USAGE_GROK_ENABLED` | 是否启用 |
+| `auth_path` | 否 | `LLM_USAGE_GROK_AUTH_PATH` | Grok CLI 凭证文件路径，默认 `~/.grok/auth.json`（设置后自动启用） |
+
+注意事项：
+- **零配置**：无需填写 API Key。安装 Grok CLI 并运行 `grok login` 后，本 provider 自动读取 `~/.grok/auth.json` 展示 SuperGrok 会员额度（百分比 + 重置时间）
+- 访问令牌约 6 小时过期，由 Grok CLI 下次运行时自动刷新写回；本地过期但仍有 `refresh_token` 时，运行一次 `grok` 即可自动刷新，无需重新登录；没有 `refresh_token` 时重新执行 `grok login`
+- 团队账号的用量接口暂未开放（接口返回 `no personal team`）
+- 读取的是 `grok.com` 的 gRPC-web 端点 `GetGrokCreditsConfig`（非官方接口，响应按通用 protobuf 启发式解析），如服务端结构变更可能提示无法识别
+- 需要代理时与 Codex / Claude 一致走 `HTTPS_PROXY`
+
+---
 
 ## 同一实现配置多个账号
 
@@ -92,7 +151,9 @@ providers:
     label: "Kimi 个人号"
 ```
 
-环境变量只作用于内置实例，不会覆盖 `kimi-2` 的配置。
+环境变量只作用于内置实例，不会覆盖 `kimi-2` 的配置。也可通过 `llm-usage web` 的配置页直接增删改账号实例，并对每个账号做连通性测试。
+
+---
 
 ## 添加新的 Provider
 
@@ -130,7 +191,7 @@ export default {
 | `lines[].label` | 是 | 这一行额度的名字，比如「周限额」 |
 | `lines[].percent` | 是 | 已用百分比，0-100；它是渲染进度条的必要字段 |
 | `lines[].used` / `limit` | 否 | 有具体数字就填，会渲染成 `10 / 100` |
-| `lines[].unit` | 否 | `used`/`limit` 的单位，比如 `次`、`USD` |
+| `lines[].unit` | 否 | `used`/`limit` 的单位，比如 `次`、`USD`、`%` |
 | `lines[].remaining` | 否 | 剩余量，渲染在行尾括号里 |
 | `lines[].resetTime` | 否 | 额度重置时间，支持 ISO 字符串或毫秒时间戳 |
 | `lines[].resetAfter` | 否 | 距离重置的秒数 |

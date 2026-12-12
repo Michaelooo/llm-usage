@@ -64,8 +64,8 @@ export function createFrameWriter(stream) {
   let rendered = [];
   // 光标相对块顶的行号，始终停在块尾
   let cursorRow = 0;
-  // 折行由本写入器接管：接管期间关掉，交还终端时（clear）恢复
-  let wrapDisabled = false;
+  // 折行与光标显示由本写入器接管：接管期间关掉，交还终端时（clear）恢复
+  let modesActive = false;
 
   // 整帧一次性写出，避免多次 syscall 之间被终端刷到
   const moveVertical = (out, delta) => {
@@ -75,6 +75,17 @@ export function createFrameWriter(stream) {
 
   const repaintAll = lines => {
     const out = [];
+    if (lines.length === 0) {
+      if (rendered.length === 0) return out;
+      // 缩到 0 行时必须先擦第 0 行，再逐行下移擦其余旧行并把光标退回第 0 行
+      moveVertical(out, -cursorRow);
+      out.push('\r', ERASE_TO_EOL);
+      for (let i = 1; i < rendered.length; i++) out.push('\n', ERASE_TO_EOL);
+      if (rendered.length > 1) out.push(`\x1b[${rendered.length - 1}A`);
+      out.push('\r');
+      return out;
+    }
+
     moveVertical(out, -cursorRow);
     out.push('\r');
 
@@ -89,6 +100,7 @@ export function createFrameWriter(stream) {
       for (let i = 0; i < extra; i++) out.push('\n', ERASE_TO_EOL);
       out.push(`\x1b[${extra}A`);
     }
+    out.push('\r');
     return out;
   };
 
@@ -102,6 +114,8 @@ export function createFrameWriter(stream) {
       out.push('\r', lines[row], ERASE_TO_EOL);
     }
     moveVertical(out, lines.length - 1 - cursorRow);
+    // 垂直移动不改列号，末尾归零列号避免底行光标随最后变化行的长度左右跳动
+    out.push('\r');
     return out;
   };
 
@@ -121,20 +135,19 @@ export function createFrameWriter(stream) {
       }
 
       cursorRow = Math.max(0, lines.length - 1);
-      rendered = lines;
+      rendered = [...lines];
       if (out.length === 0) return;
-      // 关折行必须先于内容，且和内容同一次写出，避免中间态被终端刷到
-      if (!wrapDisabled) {
-        out.unshift(DISABLE_WRAP);
-        wrapDisabled = true;
-      }
+      // 终端重连/标签切回回放快照时可能重置模式（?7h / ?25h），
+      // 每次实际写出脏帧都先重申关折行与隐藏光标，且和内容同一次写出。
+      out.unshift(DISABLE_WRAP, HIDE_CURSOR);
+      modesActive = true;
       stream.write(out.join(''));
     },
     clear() {
       clearRenderedBlock(stream, rendered.length);
-      if (wrapDisabled) {
-        stream.write(ENABLE_WRAP);
-        wrapDisabled = false;
+      if (modesActive) {
+        stream.write(`${ENABLE_WRAP}${SHOW_CURSOR}`);
+        modesActive = false;
       }
       rendered = [];
       cursorRow = 0;

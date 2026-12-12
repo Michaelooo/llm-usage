@@ -61,7 +61,7 @@ test('内置 provider 标注环境变量覆盖，额外实例不标注', () => {
 
 test('未配置的 provider 也出现在视图里，且顺序与看板一致', () => {
   const view = buildConfigView({ stored, env: {}, configPath: '/tmp/config.yaml' });
-  assert.deepEqual(view.providers.map(entry => entry.name), ['kimi', 'kimi-2', 'glm', 'codex', 'claude']);
+  assert.deepEqual(view.providers.map(entry => entry.name), ['kimi', 'kimi-2', 'glm', 'codex', 'claude', 'grok']);
   assert.equal(providerIn(view, 'codex').enabled, false);
 });
 
@@ -71,7 +71,7 @@ test('配置含未知 provider 时表单跳过它而不是抛错', () => {
     env: {},
     configPath: '/tmp/config.yaml',
   });
-  assert.deepEqual(view.providers.map(entry => entry.name), ['kimi', 'glm', 'codex', 'claude']);
+  assert.deepEqual(view.providers.map(entry => entry.name), ['kimi', 'glm', 'codex', 'claude', 'grok']);
 });
 
 test('保存保留表单管不到的手写字段', () => {

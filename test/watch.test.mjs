@@ -11,7 +11,7 @@ import {
   MAX_EVENTS,
 } from '../src/watch.mjs';
 import { renderDashboard } from '../src/renderer.mjs';
-import { stripAnsi } from '../src/utils.mjs';
+import { stripAnsi, visualWidth } from '../src/utils.mjs';
 
 const START = 1_700_000_000_000;
 
@@ -46,6 +46,34 @@ function makeEntries(provider, config = {}) {
 function plainLines(state, now = START) {
   return renderDashboard(state, { columns: 120, now }).map(stripAnsi);
 }
+
+test('本周进度自成一块：不挂在总览标题下，前后都有分隔线，各种宽度都不溢出', () => {
+  const state = createInitialState(makeEntries(fakeProvider()), START);
+  applyQuotaResult(state, 'kimi', quotaResult(400), START);
+  for (const columns of [32, 80, 120, 160]) {
+    const lines = renderDashboard(state, { columns, now: START });
+    const plain = lines.map(stripAnsi);
+    assert.match(plain[0], /^🤖 LLM 使用总览/);
+    assert.match(plain[1], /^─+$/, '总览标题后面先是分隔线');
+    assert.equal(plain[2], '📅 工作日进度', '工作日进度有自己的标题行');
+    assert.match(plain[3], /^ {2}.*\d+% {2}周[一二三四五六日] · (?:剩 .+|周末愉快)$/);
+    assert.ok(visualWidth(lines[3]) < columns, `列宽 ${columns} 时周进度内容行不该溢出`);
+    assert.match(plain[4], /^─+$/, '周进度和下面的 provider 之间也有分隔线');
+    assert.match(plain[5], /^● Kimi/);
+  }
+  // 屏幕矮时标题和内容并成一行，前后仍然有分隔线：省一行，块还是独立的
+  const squat = renderDashboard(state, { columns: 120, rows: 7, now: START }).map(stripAnsi);
+  assert.match(squat[1], /^─+$/);
+  assert.match(squat[2], /^📅 工作日进度 {2}\S+ {2}\d+% {2}周[一二三四五六日] · (?:剩 .+|周末愉快)$/);
+  assert.match(squat[3], /^─+$/);
+
+  // 流光让内容行每帧都不一样。帧写入器只重写内容变化的行，所以空闲时动的只有它和倒计时
+  const before = renderDashboard(state, { columns: 120, now: START });
+  const after = renderDashboard(state, { columns: 120, now: START + 140 });
+  const changed = before.flatMap((line, index) => (line === after[index] ? [] : [index]));
+  assert.ok(changed.includes(3), '周进度内容行应当在变');
+  assert.deepEqual(changed.filter(index => index !== 0 && index !== 3), [], '其它行不该跟着重绘');
+});
 
 test('拉取失败时保留上一轮成功值并标记为 stale', () => {
   const state = createInitialState(makeEntries(fakeProvider()), START);
@@ -154,8 +182,8 @@ test('终端高度不足时退回一行汇总，避免帧超屏', () => {
   const tall = renderDashboard(state, { columns: 160, rows: 60, now: START });
   assert.match(tall.map(stripAnsi).join('\n'), /claude-opus-5/);
 
-  const short = renderDashboard(state, { columns: 160, rows: 9, now: START });
-  assert.ok(short.length <= 8);
+  const short = renderDashboard(state, { columns: 160, rows: 10, now: START });
+  assert.ok(short.length <= 9);
   assert.ok(short.length < tall.length);
   const shortText = short.map(stripAnsi).join('\n');
   assert.match(shortText, /条消息/);
@@ -296,8 +324,8 @@ test('同一实现的多个账号在看板上按各自 label 区分', () => {
 
 test('同一实现的多个账号，标题的 meta 对齐到同一列', () => {
   const entries = [
-    { name: 'kimi', type: 'kimi', provider: fakeProvider(), label: 'Kimi (chengpengfei)' },
-    { name: 'kimi-2', type: 'kimi', provider: fakeProvider(), label: 'Kimi (chenglin)' },
+    { name: 'kimi', type: 'kimi', provider: fakeProvider(), label: 'Kimi (work-account)' },
+    { name: 'kimi-2', type: 'kimi', provider: fakeProvider(), label: 'Kimi (personal)' },
     { name: 'glm', type: 'glm', provider: fakeProvider({ name: 'GLM' }) },
   ];
   const state = createInitialState(entries, START);
@@ -313,8 +341,8 @@ test('同一实现的多个账号，标题的 meta 对齐到同一列', () => {
 
 test('标题没有后缀时不产生尾随空格', () => {
   const state = createInitialState([
-    { name: 'kimi', type: 'kimi', provider: fakeProvider(), label: 'Kimi (chengpengfei)' },
-    { name: 'kimi-2', type: 'kimi', provider: fakeProvider(), label: 'Kimi (chenglin)' },
+    { name: 'kimi', type: 'kimi', provider: fakeProvider(), label: 'Kimi (work-account)' },
+    { name: 'kimi-2', type: 'kimi', provider: fakeProvider(), label: 'Kimi (personal)' },
   ], START);
   applyQuotaResult(state, 'kimi', { meta: '', lines: [] }, START);
   applyQuotaResult(state, 'kimi-2', { meta: '', lines: [] }, START);

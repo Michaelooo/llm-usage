@@ -5,6 +5,8 @@ import {
   formatReset, formatCountdown,
 } from './utils.mjs';
 import { isStale } from './watch.mjs';
+import { buildHistorySection, rangeTabs } from './history-view.mjs';
+import { WEEK_TITLE, buildWeekBody } from './week.mjs';
 
 function terminalColumns() {
   return process.stdout.isTTY ? (process.stdout.columns || 100) : 100;
@@ -134,6 +136,15 @@ export function renderJson(results) {
 
 export function printOverviewHeader() {
   console.log(`\n${BOLD}🤖 LLM 使用总览${RESET}`);
+}
+
+/**
+ * 本周进度自成一块，和「模型额度」等区块同一套版式。
+ * 它只和当前时间有关，不等任何查询结果，所以排在最上面、紧跟着标题输出。
+ */
+export function printWeekSection() {
+  printSectionHeading(WEEK_TITLE);
+  console.log(`  ${buildWeekBody({ columns: terminalColumns() })}`);
 }
 
 export function printTokenHeader() {
@@ -303,7 +314,7 @@ function formatDelta(line, prevLine) {
   const magnitude = useRemaining
     ? fmtValue(Math.abs(diff), line.unit)
     : `${Math.abs(diff).toFixed(1)}%`;
-  // 剩余额度下降 = 消耗，标红；上升（重置/续期）标绿
+  // 剩余额度下降 = 消耗，标黄；上升（重置/续期）标绿
   const dropped = useRemaining ? diff < 0 : diff > 0;
   const color = dropped ? COLORS.yellow : COLORS.green;
   return `${color}${dropped ? '↓' : '↑'}${magnitude}${RESET}`;
@@ -336,8 +347,18 @@ function dashboardProviderLines(entry, widths, now, metaWidth = 0) {
   return lines;
 }
 
-function dashboardTokenLines(state, now, { columns, compact, spaced }) {
+function dashboardTokenLines(state, now, { columns, compact, spaced, history }) {
   const { token } = state;
+  if (history && history.range !== 'today') {
+    const busy = history.pending || token.pending;
+    return buildHistorySection(history, {
+      report: token.report,
+      columns,
+      compact,
+      now,
+      spin: busy ? ` ${spinnerFrame(SPIN_DOTS, now)}` : '',
+    });
+  }
   const spin = token.pending ? ` ${spinnerFrame(SPIN_DOTS, now)}` : '';
   const updated = token.lastAt ? `更新于 ${formatTime(token.lastAt)}` : '尚未统计';
   const next = token.nextAt && !token.pending
@@ -345,7 +366,8 @@ function dashboardTokenLines(state, now, { columns, compact, spaced }) {
     : '';
   const staleTag = token.error && token.report ? `  ${COLORS.yellow}⚠ 上次统计失败${RESET}` : '';
   const detail = token.report ? ` · ${tokenUsageDetail(token.report)}` : '';
-  const heading = `${BOLD}今日消耗${RESET}  ${DIM}${updated}${next}${detail}${RESET}${spin}${staleTag}`;
+  const title = history ? `${BOLD}消耗${RESET}  ${rangeTabs('today')}` : `${BOLD}今日消耗${RESET}`;
+  const heading = `${title}  ${DIM}${updated}${next}${detail}${RESET}${spin}${staleTag}`;
 
   if (token.error && !token.report) {
     return [heading, `  ${COLORS.red}${token.error.message}${RESET}`];
@@ -375,18 +397,16 @@ const EVENT_COLORS = {
   info: DIM,
 };
 
-function buildDashboardLines(
-  state,
-  { columns, now, spacedProviders, spacedTable, compactToken },
-) {
+const WEEK_TITLE_WIDTH = visualWidth(WEEK_TITLE);
+
+// 预计算跨变体共享的部件（标题/provider 区块/事件），让多级降级选择不再重复构造
+function createDashboardParts(state, { columns, now, history }) {
   const width = Math.min(140, Math.max(36, columns));
   const divider = `${DIM}${'─'.repeat(width)}${RESET}`;
-
   const status = state.quota.pending
     ? `${spinnerFrame(SPIN_EMOJI, now)} 刷新中 ${spinnerFrame(SPIN_DOTS, now)}`
     : `✅ 已同步 · 下次 ${formatClock((state.quota.nextAt ?? now) - now)}`;
-
-  const lines = [`${BOLD}🤖 LLM 使用总览${RESET}  ${status}`, divider];
+  const header = `${BOLD}🤖 LLM 使用总览${RESET}  ${status}`;
 
   const widths = computeColumnWidths(
     state.providers
@@ -394,45 +414,99 @@ function buildDashboardLines(
       .map(entry => ({ status: 'fulfilled', value: { result: entry.result } })),
   );
   const metaWidths = computeMetaWidths(state.providers);
-  state.providers.forEach((entry, index) => {
+  const providerBlocks = state.providers.map((entry, index) =>
+    dashboardProviderLines(entry, widths, now, metaWidths[index]),
+  );
+  const providerLineCount = providerBlocks.reduce((sum, block) => sum + block.length, 0);
+  const providerSpacerCount = Math.max(0, providerBlocks.length - 1);
+
+  const eventLines = state.events.length > 0
+    ? [
+        divider,
+        `${BOLD}最近事件${RESET}`,
+        ...state.events.map(event => `  ${DIM}${formatTime(event.at)}${RESET}  ${EVENT_COLORS[event.kind] || DIM}${event.text}${RESET}`),
+      ]
+    : [];
+
+  const weekCache = new Map();
+  const weekFor = inlineWeek => {
+    if (!weekCache.has(inlineWeek)) {
+      weekCache.set(
+        inlineWeek,
+        inlineWeek
+          ? [`${BOLD}${WEEK_TITLE}${RESET}  ${buildWeekBody({ columns: columns - WEEK_TITLE_WIDTH - 2, now })}`]
+          : [`${BOLD}${WEEK_TITLE}${RESET}`, `  ${buildWeekBody({ columns, now })}`],
+      );
+    }
+    return weekCache.get(inlineWeek);
+  };
+
+  const tokenCache = new Map();
+  const tokenFor = (compact, spaced) => {
+    const key = compact ? 'c' : spaced ? 's' : 'p';
+    if (!tokenCache.has(key)) {
+      tokenCache.set(key, dashboardTokenLines(state, now, { columns, compact, spaced, history }));
+    }
+    return tokenCache.get(key);
+  };
+
+  return {
+    divider, header, providerBlocks, providerLineCount, providerSpacerCount,
+    eventLines, weekFor, tokenFor,
+  };
+}
+
+function assembleVariant(parts, { spacedProviders, spacedTable, compactToken, inlineWeek }) {
+  const { divider, header, providerBlocks, eventLines, weekFor, tokenFor } = parts;
+  const lines = [header, divider, ...weekFor(inlineWeek), divider];
+
+  providerBlocks.forEach((block, index) => {
     if (spacedProviders && index > 0) lines.push('');
-    lines.push(...dashboardProviderLines(entry, widths, now, metaWidths[index]));
+    lines.push(...block);
   });
 
-  lines.push(
-    divider,
-    ...dashboardTokenLines(state, now, { columns, compact: compactToken, spaced: spacedTable }),
-  );
-
-  if (state.events.length > 0) {
-    lines.push(divider, `${BOLD}最近事件${RESET}`);
-    for (const event of state.events) {
-      const color = EVENT_COLORS[event.kind] || DIM;
-      lines.push(`  ${DIM}${formatTime(event.at)}${RESET}  ${color}${event.text}${RESET}`);
-    }
-  }
-
+  // 一个 provider 都没有时，上面刚以分隔线收尾，这里就不再画第二条：矮终端里每一行都金贵
+  if (lines.at(-1) !== divider) lines.push(divider);
+  lines.push(...tokenFor(compactToken, spacedTable));
+  if (eventLines.length > 0) lines.push(...eventLines);
   return lines;
 }
 
 // 从最宽松到最紧凑，优先保留留白和明细，放不下才逐级让步。
+// 工作日进度在空间紧张时先把标题和内容并成一行（省一行），排在 Token 明细让位之前。
 const DASHBOARD_VARIANTS = [
-  { spacedProviders: true, spacedTable: true, compactToken: false },
-  { spacedProviders: true, spacedTable: false, compactToken: false },
-  { spacedProviders: false, spacedTable: false, compactToken: false },
-  { spacedProviders: false, spacedTable: false, compactToken: true },
+  { spacedProviders: true, spacedTable: true, compactToken: false, inlineWeek: false },
+  { spacedProviders: true, spacedTable: false, compactToken: false, inlineWeek: false },
+  { spacedProviders: false, spacedTable: false, compactToken: false, inlineWeek: false },
+  { spacedProviders: false, spacedTable: false, compactToken: false, inlineWeek: true },
+  { spacedProviders: false, spacedTable: false, compactToken: true, inlineWeek: true },
 ];
 
-export function renderDashboard(state, { columns = 100, rows = 0, now = Date.now() } = {}) {
+export function renderDashboard(state, { columns = 100, rows = 0, now = Date.now(), history } = {}) {
   const safeColumns = Math.max(1, columns - 1);
   // 原地覆写要求整帧不超过屏幕高度，否则终端滚动后光标回退会错位
   const maxLines = rows > 0 ? rows - 1 : Number.POSITIVE_INFINITY;
+  const parts = createDashboardParts(state, { columns: safeColumns, now, history });
+  const hasProviderDivider = parts.providerLineCount > 0 ? 1 : 0;
 
-  let lines;
+  let chosen = DASHBOARD_VARIANTS[DASHBOARD_VARIANTS.length - 1];
   for (const variant of DASHBOARD_VARIANTS) {
-    lines = buildDashboardLines(state, { columns: safeColumns, now, ...variant });
-    if (lines.length <= maxLines) break;
+    // 固定外壳行数（不含 token 区）已经超限就直接跳过，免得白白渲染整张 token 表格
+    const shellLines = 3
+      + (variant.inlineWeek ? 1 : 2)
+      + parts.providerLineCount
+      + (variant.spacedProviders ? parts.providerSpacerCount : 0)
+      + hasProviderDivider
+      + parts.eventLines.length;
+    if (shellLines > maxLines) continue;
+    const tokenCount = parts.tokenFor(variant.compactToken, variant.spacedTable).length;
+    if (shellLines + tokenCount <= maxLines) {
+      chosen = variant;
+      break;
+    }
   }
+
+  let lines = assembleVariant(parts, chosen);
   if (lines.length > maxLines) lines = lines.slice(0, maxLines);
 
   // 帧行必须单行：错误信息可能带响应体的换行，压平后再截断，保证光标模型不错位

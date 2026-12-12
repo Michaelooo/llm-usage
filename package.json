@@ -3,6 +3,7 @@
   "version": "0.1.1",
   "description": "终端里的 LLM 额度与本地 Token 用量看板",
   "type": "module",
+  "homepage": "https://michaelooo.github.io/llm-usage/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Michaelooo/llm-usage.git"
@@ -14,7 +15,7 @@
   "files": [
     "bin",
     "src",
-    "docs",
+    "docs/providers.md",
     "README.md",
     "LICENSE"
   ],
@@ -40,7 +41,7 @@
   "license": "MIT",
   "dependencies": {
     "@inquirer/prompts": "^7.0.0",
-    "@tokscale/cli": "4.5.3",
+    "@tokscale/cli": "^4.21.0",
     "undici": "^6.0.0"
   },
   "engines": {

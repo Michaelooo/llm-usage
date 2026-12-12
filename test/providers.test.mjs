@@ -52,6 +52,65 @@ test('Codex 和 Claude 可直接使用配置中的 access token', async () => {
   ]);
 });
 
+test('Claude 按当前用户读取 Keychain，避免选中同名空凭证', async () => {
+  const { readAccessToken } = await import('../src/providers/claude.mjs');
+  assert.equal(typeof readAccessToken, 'function');
+
+  let receivedCommand;
+  const token = readAccessToken(command => {
+    receivedCommand = command;
+    return JSON.stringify({ claudeAiOauth: { accessToken: 'current-user-token' } });
+  }, 'current-user');
+
+  assert.equal(token, 'current-user-token');
+  assert.match(receivedCommand, /-a "current-user"/);
+});
+
+test('Claude 实时接口失败时显示错误而不是旧缓存', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: false,
+    status: 500,
+    text: async () => 'temporary failure',
+  });
+
+  try {
+    await assert.rejects(
+      claude.fetch({ access_token: 'claude-access-token' }),
+      /HTTP 500: temporary failure/,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('Claude 瞬时网络失败重试一次后返回实时额度', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    if (calls === 1) throw new TypeError('fetch failed');
+    return {
+      ok: true,
+      json: async () => ({
+        five_hour: { utilization: 71 },
+        seven_day: { utilization: 17 },
+      }),
+    };
+  };
+
+  try {
+    const result = await claude.fetch({ access_token: 'claude-access-token' });
+    assert.equal(calls, 2);
+    assert.deepEqual(result.lines, [
+      { label: '5小时', percent: 71, resetTime: null },
+      { label: '周限额', percent: 17, resetTime: null },
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('Codex 窗口标签由服务端时长决定，不依赖 primary/secondary 字段名', () => {
   assert.equal(formatWindowLabel({ limit_window_seconds: 5 * 60 * 60 }), '5小时');
   assert.equal(formatWindowLabel({ limit_window_seconds: 7 * 24 * 60 * 60 }), '周限额');

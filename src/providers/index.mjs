@@ -2,6 +2,7 @@ import kimi from './kimi.mjs';
 import glm from './glm.mjs';
 import codex from './codex.mjs';
 import claude from './claude.mjs';
+import grok from './grok.mjs';
 import { resolveProviderType } from '../config.mjs';
 
 export const PROVIDERS = {
@@ -9,6 +10,7 @@ export const PROVIDERS = {
   glm,
   codex,
   claude,
+  grok,
 };
 
 // 一个 provider 实现可以有多个账号实例，label 用来在看板上区分它们

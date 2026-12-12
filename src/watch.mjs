@@ -62,7 +62,7 @@ export function applyQuotaResult(state, name, result, at) {
 export function applyQuotaError(state, name, error, at) {
   const entry = findProvider(state, name);
   if (!entry) return state;
-  entry.error = { message: error?.message || String(error), at };
+  entry.error = { message: error?.message || String(error), at, code: error?.code };
   return state;
 }
 
@@ -112,6 +112,7 @@ export function createWatcher({
   // 配置可以在运行期被换掉，脱敏名单必须跟着换，否则新 Key 不会被遮住
   let currentEntries = entries;
   let currentSecrets = secrets;
+  const providerRevisions = new Map();
 
   const safeMessage = value => redactSecrets(value?.message || String(value), currentSecrets);
 
@@ -120,46 +121,66 @@ export function createWatcher({
     if (state.quota.pending) return;
     state.quota.pending = true;
     state.round += 1;
-    onChange();
-
-    await Promise.all(currentEntries.map(async ({ name, provider, config: providerConfig }) => {
-      try {
-        const result = await provider.fetch(providerConfig);
-        applyQuotaResult(state, name, result, now());
-        onChange();
-      } catch (error) {
-        applyQuotaError(state, name, new Error(safeMessage(error)), now());
-      }
+    try {
       onChange();
-    }));
 
-    const at = now();
-    state.quota.pending = false;
-    state.quota.lastAt = at;
-    state.quota.nextAt = at + quotaIntervalMs;
+      await Promise.all(currentEntries.map(async ({ name, provider, config: providerConfig }) => {
+        const revision = providerRevisions.get(name) || 0;
+        try {
+          const result = await provider.fetch(providerConfig);
+          if (revision !== (providerRevisions.get(name) || 0)) return;
+          applyQuotaResult(state, name, result, now());
+          onChange();
+        } catch (error) {
+          if (revision !== (providerRevisions.get(name) || 0)) return;
+          const safeError = new Error(safeMessage(error));
+          if (error?.code) safeError.code = error.code;
+          applyQuotaError(state, name, safeError, now());
+        }
+        onChange();
+      }));
+
+      const at = now();
+      state.quota.lastAt = at;
+      state.quota.nextAt = at + quotaIntervalMs;
+    } finally {
+      state.quota.pending = false;
+    }
     onChange();
   }
 
   async function refreshToken() {
     if (state.token.pending) return;
     state.token.pending = true;
-    onChange();
-
     try {
-      applyTokenResult(state, await fetchTokenUsage(), now());
-    } catch (error) {
-      applyTokenError(state, new Error(safeMessage(error)), now());
-    }
+      onChange();
 
-    const at = now();
-    state.token.pending = false;
-    state.token.nextAt = at + tokenIntervalMs;
+      try {
+        applyTokenResult(state, await fetchTokenUsage(), now());
+      } catch (error) {
+        applyTokenError(state, new Error(safeMessage(error)), now());
+      }
+
+      const at = now();
+      state.token.nextAt = at + tokenIntervalMs;
+    } finally {
+      state.token.pending = false;
+    }
     onChange();
   }
 
-  // 配置文件变更后换掉 provider 列表和脱敏名单。飞行中的请求不打断：
-  // 它们回来时 applyQuotaResult 找不到对应 entry 就自然丢弃。
+  // 配置文件变更后换掉 provider 列表和脱敏名单。若某实例被移除或配置/类型变更，
+  // 递增其 revision 淘汰旧配置下仍在飞的请求，防止旧结果回写。
   function updateEntries(nextEntries, nextSecrets = currentSecrets) {
+    const prevByName = new Map(currentEntries.map(entry => [entry.name, entry]));
+    const nextByName = new Map(nextEntries.map(entry => [entry.name, entry]));
+    for (const [name, prev] of prevByName) {
+      const next = nextByName.get(name);
+      const changed = !next
+        || prev.type !== next.type
+        || JSON.stringify(prev.config ?? null) !== JSON.stringify(next.config ?? null);
+      if (changed) providerRevisions.set(name, (providerRevisions.get(name) || 0) + 1);
+    }
     currentEntries = nextEntries;
     currentSecrets = nextSecrets;
     reconcileProviders(state, nextEntries);

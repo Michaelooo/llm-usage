@@ -180,19 +180,24 @@ test('clear 之后重新写入按首帧处理', () => {
 });
 
 // 字宽误算（终端把 ● ─ █ ░ 等歧义字符按双宽渲染）会让帧行实际超宽而自动折行，
-// 一行文本占两行终端行，光标模型随每次重绘逐轮下移，看板会重复出一整列旧帧
-test('首帧先关掉自动折行，超宽行被裁剪而不是折行', () => {
+// 一行文本占两行终端行，光标模型随每次重绘逐轮下移，看板会重复出一整列旧帧；
+// 终端标签切回或重连回放快照时也可能重新打开折行（?7h）与光标（?25h），
+// 所以每次实际写出脏帧都必须先重申关折行与隐藏光标
+test('每次脏帧写出都先关掉自动折行并隐藏光标，防止终端重连回放重置模式', () => {
   const stream = fakeStream();
   const writer = createFrameWriter(stream);
 
   const first = emit(stream, writer, ['a', 'b']);
-  assert.ok(first.startsWith(DISABLE_WRAP), `关折行要早于任何内容，实际: ${JSON.stringify(first)}`);
+  assert.ok(first.startsWith(`${DISABLE_WRAP}${HIDE_CURSOR}`), `首帧应先关折行并隐藏光标，实际: ${JSON.stringify(first)}`);
+
+  const unchanged = emit(stream, writer, ['a', 'b']);
+  assert.equal(unchanged, '', '内容不变时不应重复下发控制符');
 
   const second = emit(stream, writer, ['a', 'c']);
-  assert.equal(second.includes(DISABLE_WRAP), false, '已关闭就不必每帧重复下发');
+  assert.ok(second.startsWith(`${DISABLE_WRAP}${HIDE_CURSOR}`), `后续脏帧也应重申模式，实际: ${JSON.stringify(second)}`);
 });
 
-test('clear 把自动折行交还终端，再次接管时重新关闭', () => {
+test('clear 把自动折行和光标显示交还终端，再次接管时重新关闭', () => {
   const stream = fakeStream();
   const writer = createFrameWriter(stream);
   emit(stream, writer, ['a', 'b']);
@@ -201,6 +206,22 @@ test('clear 把自动折行交还终端，再次接管时重新关闭', () => {
   writer.clear();
   const cleared = stream.chunks.slice(before).join('');
   assert.ok(cleared.includes(ENABLE_WRAP), 'clear 后终端必须恢复自动折行，不能把 watch 的模式留给 shell');
+  assert.ok(cleared.includes(SHOW_CURSOR), 'clear 后终端必须恢复光标显示');
 
-  assert.ok(emit(stream, writer, ['a', 'b']).includes(DISABLE_WRAP), '重新接管要再次关掉折行');
+  const next = emit(stream, writer, ['a', 'b']);
+  assert.ok(next.startsWith(`${DISABLE_WRAP}${HIDE_CURSOR}`), '重新接管要再次关折行并隐藏光标');
+});
+
+test('增量重绘和整帧重绘末尾都将光标列归零，避免底行光标随变化行宽度左右跳动', () => {
+  const stream = fakeStream();
+  const writer = createFrameWriter(stream);
+
+  const initial = emit(stream, writer, ['short', 'a-much-longer-line-than-top', 'bottom-line']);
+  assert.ok(initial.endsWith('\r'), `整帧重绘末尾应归零光标列，实际: ${JSON.stringify(initial)}`);
+
+  const incShort = emit(stream, writer, ['short-2', 'a-much-longer-line-than-top', 'bottom-line']);
+  assert.ok(incShort.endsWith('\r'), `增量重绘短行后末尾应归零光标列，实际: ${JSON.stringify(incShort)}`);
+
+  const incLong = emit(stream, writer, ['short-2', 'a-much-longer-line-than-top-2', 'bottom-line']);
+  assert.ok(incLong.endsWith('\r'), `增量重绘长行后末尾应归零光标列，实际: ${JSON.stringify(incLong)}`);
 });

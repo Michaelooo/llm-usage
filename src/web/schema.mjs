@@ -29,6 +29,9 @@ export const PROVIDER_FIELDS = {
   claude: [
     { key: 'access_token', label: 'Access Token', type: 'secret', help: '留空则读取 macOS Keychain / ~/.claude/.credentials.json' },
   ],
+  grok: [
+    { key: 'auth_path', label: 'auth.json 路径', type: 'text', help: 'Grok CLI 登录后的凭证文件，无需填 Key，grok login 后自动读取' },
+  ],
 };
 
 export const WATCH_FIELDS = [
@@ -57,7 +60,7 @@ export function isBuiltinProvider(name) {
 }
 
 export function fieldsFor(type) {
-  return PROVIDER_FIELDS[type] || [];
+  return Object.hasOwn(PROVIDER_FIELDS, type) ? PROVIDER_FIELDS[type] : [];
 }
 
 // 掩码只用于展示：保留头尾便于辨认是哪个 Key，中间一律打点
@@ -170,7 +173,7 @@ export function validateForm(form, stored) {
     }
     seen.add(name);
 
-    if (!builtin && !PROVIDER_FIELDS[type]) {
+    if (!builtin && !Object.hasOwn(PROVIDER_FIELDS, type)) {
       errors.push({
         path: `${name}.type`,
         message: `${name} 的类型无效，可用值：${Object.keys(PROVIDER_FIELDS).join('、')}`,

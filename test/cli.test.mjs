@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { canRunInteractiveSetup } from '../src/runtime.mjs';
 import { mergeProviderConfig, retainUnmanagedProviders } from '../src/setup.mjs';
+import { stripAnsi } from '../src/utils.mjs';
 
 const CLI_PATH = new URL('../bin/llm-usage.mjs', import.meta.url).pathname;
 const MOCK_CLI_PATH = new URL('../test-support/run-cli-with-mocks.mjs', import.meta.url).pathname;
@@ -113,8 +114,40 @@ test('--setup 整份重写配置时不会丢掉手写的额外账号实例', () 
   assert.equal(providers.kimi.api_key, 'key-a');
 });
 
-test('CLI 帮助不再暴露已删除的专用命令', () => {
-  const result = spawnSync(process.execPath, [CLI_PATH, '--help'], { encoding: 'utf8' });
-  assert.equal(result.status, 0);
-  assert.doesNotMatch(result.stdout, /reset|快捷链接/);
+test('单次查询里本周进度自成一块，排在总览标题之后、模型额度之前', t => {
+  const testHome = mkdtempSync(join(tmpdir(), 'llm-usage-week-'));
+  t.after(() => rmSync(testHome, { recursive: true, force: true }));
+  const configDir = join(testHome, '.config/llm-usage');
+  mkdirSync(configDir, { recursive: true });
+  writeFileSync(
+    join(configDir, 'config.yaml'),
+    ['providers:', '  kimi:', '    enabled: true', '    api_key: "kimi-key-a"', ''].join('\n'),
+  );
+
+  const result = spawnSync(process.execPath, [MOCK_CLI_PATH], {
+    encoding: 'utf8',
+    env: { ...process.env, HOME: testHome, CI: 'true' },
+    timeout: 10_000,
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  const lines = result.stdout.split('\n').map(stripAnsi);
+  const title = lines.findIndex(line => line.includes('LLM 使用总览'));
+  const week = lines.indexOf('📅 工作日进度');
+  const quota = lines.indexOf('模型额度');
+  assert.ok(title >= 0 && week > title + 1, `工作日进度应是总览标题之后的独立区块，实际输出：\n${result.stdout}`);
+  assert.match(lines[week + 1], /^─+$/, '和其它区块一样，标题下面是分隔线');
+  assert.match(lines[week + 2], /^ {2}\S+ {2}\d+% {2}周[一二三四五六日] · (?:剩 .+|周末愉快)$/);
+  assert.ok(quota > week, '工作日进度排在模型额度之前');
+});
+
+test('CLI 帮助与 provider 列表只暴露 5 个公网 provider 及通用命令', () => {
+  const help = spawnSync(process.execPath, [CLI_PATH, '--help'], { encoding: 'utf8' });
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /--update/);
+  assert.doesNotMatch(help.stdout, /reset|快捷链接/);
+
+  const list = spawnSync(process.execPath, [CLI_PATH, '--list-providers'], { encoding: 'utf8' });
+  assert.equal(list.status, 0);
+  assert.deepEqual(list.stdout.trim().split('\n'), ['kimi', 'glm', 'codex', 'claude', 'grok']);
 });

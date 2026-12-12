@@ -2,7 +2,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { mkdirSync, writeFileSync, chmodSync } from 'node:fs';
 import {
-  CONFIG_PATH, CONFIG_DIR, DEFAULT_PROVIDERS, DEFAULT_WATCH, loadStoredConfig, toYaml,
+  CONFIG_PATH, CONFIG_DIR, DEFAULT_PROVIDERS, DEFAULT_WATCH, DEFAULT_UPDATE, loadStoredConfig, toYaml,
 } from './config.mjs';
 import { PROVIDERS } from './providers/index.mjs';
 
@@ -29,8 +29,9 @@ export async function configureProviders() {
   // 环境变量只用于当前进程覆盖，不能在交互配置时落盘。
   const stored = loadStoredConfig();
   const existing = stored?.providers || {};
-  // 整份文件是重写的，watch 节必须显式带过来，否则 --setup 会把刷新配置抹掉
+  // 整份文件是重写的，watch / update 节必须显式带过来，否则 --setup 会把刷新和更新配置抹掉
   const watch = { ...DEFAULT_WATCH, ...(stored?.watch || {}) };
+  const update = { ...DEFAULT_UPDATE, ...(stored?.update || {}) };
   const keys = Object.keys(DEFAULT_PROVIDERS);
 
   const selected = await checkbox({
@@ -64,6 +65,9 @@ export async function configureProviders() {
       log('  Codex 将自动读取 ~/.codex/auth.json');
     } else if (key === 'claude') {
       log('  Claude 将自动读取 macOS Keychain / ~/.claude/.credentials.json');
+    } else if (key === 'grok') {
+      cfg.auth_path = old.auth_path || join(homedir(), '.grok/auth.json');
+      log('  Grok 将自动读取 ~/.grok/auth.json');
     }
     providers[key] = cfg;
   }
@@ -73,7 +77,7 @@ export async function configureProviders() {
   const yaml = `# LLM Usage 配置文件
 # 本文件权限已设置为 600，请勿提交到 Git。
 
-${toYaml({ providers, watch })}
+${toYaml({ providers, watch, update })}
 `;
 
   mkdirSync(CONFIG_DIR, { recursive: true });

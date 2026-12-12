@@ -1,11 +1,12 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { toYaml } from '../src/config.mjs';
 import { stripAnsi } from '../src/utils.mjs';
+import { weekProgress } from '../src/week.mjs';
 
 const RUNNER = new URL('../test-support/run-watch-with-mocks.mjs', import.meta.url).pathname;
 const WAIT_TIMEOUT_MS = 15_000;
@@ -73,4 +74,32 @@ test('配置文件写坏时保留旧配置继续运行，并在事件区报错',
   await waitFor(() => screen().includes('配置已重载'), '未知实例被跳过且配置重载成功');
   assert.equal(child.exitCode, null);
   assert.ok(screen().includes('Kimi'));
+});
+
+test('watch 空闲时本周进度的流光仍在动：看板按动效的节奏重画，而不是一秒一次', async t => {
+  if (weekProgress().fraction < 0.01) return t.skip('本周刚过不到 1%，流光轨道几乎是空的');
+
+  const home = mkdtempSync(join(tmpdir(), 'llm-usage-week-flow-'));
+  const configPath = join(home, '.config/llm-usage/config.yaml');
+  mkdirSync(join(home, '.config/llm-usage'), { recursive: true });
+  writeFileSync(configPath, configYaml({ kimi: ACCOUNT_A }));
+
+  const child = spawn(process.execPath, [RUNNER, '--watch'], {
+    env: { ...process.env, HOME: home, CI: '' },
+  });
+  let screen = '';
+  let frames = 0;
+  child.stdout.on('data', chunk => { screen += chunk; frames += 1; });
+  t.after(() => {
+    child.kill('SIGKILL');
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  await waitFor(() => stripAnsi(screen).includes('📅 工作日进度'), '首屏出现工作日进度');
+  await waitFor(() => stripAnsi(screen).includes('更新于'), '首轮 Token 统计完成');
+  await new Promise(resolve => setTimeout(resolve, 1500));
+
+  frames = 0;
+  await new Promise(resolve => setTimeout(resolve, 2000));
+  assert.ok(frames >= 6, `空闲 2 秒里看板应多次重画，实际只写了 ${frames} 次`);
 });
