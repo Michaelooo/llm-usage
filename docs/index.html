@@ -1,0 +1,985 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const saved = localStorage.getItem('color-scheme');
+      if (saved === 'light' || saved === 'dark') {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+        document.documentElement.dataset.colorScheme = saved;
+      }
+    } catch {}
+  </script>
+  <title>llm-usage — 终端 LLM 额度与本地 Token 遥测看板</title>
+  <meta name="description" content="纯本地运行的开源终端 LLM 额度与 Tokscale Token 用量看板，支持 Claude Code、Codex、Kimi Coding、GLM Coding Pro、Grok 五大公网渠道，凭据零上传。">
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="scroll-progress" class="scroll-progress" aria-hidden="true"></div>
+
+  <a href="#main-heading" class="skip-link visually-hidden">跳到主内容</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="#top" class="brand-lockup" aria-label="llm-usage 首页">
+        <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <path d="M2 2h24l4 4v24H6l-4-4V2Z" class="mark-frame"/>
+          <path d="M7 7h5v14h14v4.5H7V7Z" class="mark-accent"/>
+          <rect x="14.5" y="13" width="4.5" height="6.5" class="mark-good"/>
+          <rect x="21" y="7" width="5" height="12.5" class="mark-stroke"/>
+          <rect x="22.75" y="8.75" width="1.5" height="1.5" class="mark-accent"/>
+        </svg>
+        <span class="brand-text">
+          <strong>LLM / USAGE</strong>
+          <span class="brand-sub">@michaelooo/llm-usage · MIT</span>
+        </span>
+      </a>
+
+      <nav class="site-nav" aria-label="页面章节">
+        <ul>
+          <li><a href="#terminal-lab">终端模拟器</a></li>
+          <li><a href="#workbench">Web 工作台</a></li>
+          <li><a href="#providers">渠道矩阵</a></li>
+          <li><a href="#security">本地安全</a></li>
+          <li><a href="#install">快速安装</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="theme-toggle" id="theme-toggle">
+          <span class="theme-opt theme-opt-to-light">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M12 2.5v2.5m0 14v2.5M2.5 12H5m14 0h2.5M5.3 5.3l1.8 1.8m9.8 9.8 1.8 1.8m0-13.4-1.8 1.8M7.1 16.9l-1.8 1.8"/>
+            </svg>
+            <span class="visually-hidden">切换到浅色主题</span>
+          </span>
+          <span class="theme-opt theme-opt-to-dark">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/>
+            </svg>
+            <span class="visually-hidden">切换到深色主题</span>
+          </span>
+        </button>
+
+        <a class="button button-ghost header-github" href="https://github.com/Michaelooo/llm-usage" target="_blank" rel="noopener noreferrer">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 19c-4.5 1.5-4.5-2.5-6-3m12 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 19 4.77 5.07 5.07 0 0 0 18.91 1S17.73.65 15 2.48a13.38 13.38 0 0 0-7 0C5.27.65 4.09 1 4.09 1A5.07 5.07 0 0 0 4 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 8 18.13V22"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- HERO + INTERACTIVE TERMINAL SIMULATOR -->
+    <section class="hero-section" id="terminal-lab">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="signal-tag">
+            <span class="signal-dot" aria-hidden="true"></span>
+            <span>LOCAL TELEMETRY CLI · NODE ≥ 18</span>
+          </div>
+
+          <h1 id="main-heading" tabindex="-1">
+            额度与 Token 消耗，<br>
+            <span class="headline-accent">一条命令</span>尽收眼底
+          </h1>
+
+          <p class="hero-lead">
+            把 Claude Code、Codex、Kimi Coding、GLM Coding Pro 与 Grok 的实时窗口额度、重置倒计时，连同本机 Tokscale 费用分析装进同一块终端看板。纯本地运行，凭据绝不离开你的设备。
+          </p>
+
+          <div class="hero-cta-row">
+            <a href="#install" class="button button-primary">
+              <span>立即安装</span>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+            </a>
+            <a href="#workbench" class="button">体验 Web 工作台</a>
+            <a href="https://github.com/Michaelooo/llm-usage" target="_blank" rel="noopener noreferrer" class="button button-ghost">查看源码</a>
+          </div>
+
+          <div class="quick-cmd-bar">
+            <span class="quick-cmd-prompt" aria-hidden="true">$</span>
+            <code id="hero-quick-cmd">npx @michaelooo/llm-usage</code>
+            <button type="button" class="copy-chip" data-copy="npx @michaelooo/llm-usage" aria-label="复制 npx 快速运行命令">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>
+              <span>复制</span>
+            </button>
+          </div>
+
+          <dl class="hero-facts">
+            <div class="fact-cell">
+              <dt>公网渠道</dt>
+              <dd>5 大内置</dd>
+            </div>
+            <div class="fact-cell">
+              <dt>数据架构</dt>
+              <dd>0 云端上报</dd>
+            </div>
+            <div class="fact-cell">
+              <dt>运行依赖</dt>
+              <dd>Node ≥ 18</dd>
+            </div>
+            <div class="fact-cell">
+              <dt>开源协议</dt>
+              <dd>MIT License</dd>
+            </div>
+          </dl>
+
+          <div class="hero-cues">
+            <button type="button" class="cue-row" data-hero-action="stress">
+              <span class="cue-key">预警滑块</span>
+              <span class="cue-desc">拖动右侧倍率条，实时验证 60% 琥珀预警与 85% 信号红跃迁</span>
+            </button>
+            <button type="button" class="cue-row" data-hero-action="race">
+              <span class="cue-key">赛马刷新</span>
+              <span class="cue-desc">一键切入实时看板并触发 6 路并发 Emoji 赛马与 Delta 增量</span>
+            </button>
+            <button type="button" class="cue-row" data-hero-action="history">
+              <span class="cue-key">历史热图</span>
+              <span class="cue-desc">切入终端历史视图，点按探索 7D / 本月方块柱图与 26 周热力矩阵</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- INTERACTIVE TERMINAL CONSOLE -->
+        <div class="terminal-stage">
+          <div class="terminal-console">
+            <div class="term-chrome">
+              <div class="term-lights" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </div>
+              <div class="term-cmd-display">
+                <span class="term-prompt">$</span>
+                <code id="term-active-cmd">llm-usage</code>
+              </div>
+              <div class="term-chrome-actions">
+                <button type="button" class="term-mini-btn" id="toggle-motion-btn">暂停动效</button>
+                <span class="term-live-badge" id="term-live-badge">
+                  <span class="live-dot" aria-hidden="true"></span>
+                  <span>INTERACTIVE</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="term-tabs-wrap">
+              <div class="tablist term-tablist" role="tablist" focusgroup="tablist nomemory" aria-label="终端输出模式">
+                <button type="button" role="tab" id="tab-overview" aria-selected="true" tabindex="0" focusgroupstart data-panel="panel-overview" data-cmd="llm-usage">概览</button>
+                <button type="button" role="tab" id="tab-watch" aria-selected="false" tabindex="-1" data-panel="panel-watch" data-cmd="llm-usage --watch">实时看板</button>
+                <button type="button" role="tab" id="tab-history" aria-selected="false" tabindex="-1" data-panel="panel-history" data-cmd="llm-usage --watch  # 按 ←/→ 或 1-4 切换历史趋势">历史趋势</button>
+                <button type="button" role="tab" id="tab-json" aria-selected="false" tabindex="-1" data-panel="panel-json" data-cmd="llm-usage --json">JSON 输出</button>
+              </div>
+            </div>
+
+            <!-- STRESS MULTIPLIER EASTER EGG -->
+            <div class="stress-bar">
+              <div class="stress-label-group">
+                <label for="stress-slider">负载预警模拟</label>
+                <span class="stress-readout" id="stress-multiplier">1.00×</span>
+              </div>
+              <div class="stress-slider-wrap">
+                <input type="range" id="stress-slider" min="35" max="185" value="100" step="5" aria-describedby="stress-status-text">
+                <div class="stress-ticks" aria-hidden="true">
+                  <span>0.35×</span>
+                  <span>60% 预警</span>
+                  <span>85% 告急</span>
+                  <span>1.85×</span>
+                </div>
+              </div>
+              <div class="stress-status" id="stress-status-text" data-level="warning">
+                <span class="status-glyph" aria-hidden="true">▲</span>
+                <span id="stress-status-label">混合水位</span>
+              </div>
+            </div>
+
+            <!-- TAB PANELS -->
+            <div class="tab-panels term-panels">
+              <!-- PANEL 1: OVERVIEW -->
+              <div role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
+                <div class="tabpanel-inner term-screen">
+                  <div class="term-block">
+                    <div class="term-section-row">
+                      <span class="term-heading">工作日进度</span>
+                      <fieldset class="weekday-switcher" aria-label="模拟工作日时间">
+                        <button type="button" class="day-chip active" data-sim-day="live">实时</button>
+                        <button type="button" class="day-chip" data-sim-day="mon">周一</button>
+                        <button type="button" class="day-chip" data-sim-day="wed">周三</button>
+                        <button type="button" class="day-chip" data-sim-day="fri">周五</button>
+                        <button type="button" class="day-chip" data-sim-day="weekend">周末</button>
+                      </fieldset>
+                    </div>
+                    <div class="term-rule" aria-hidden="true"></div>
+                    <div class="term-week-line" id="overview-week-line"></div>
+                  </div>
+
+                  <div class="term-block">
+                    <div class="term-section-row">
+                      <span class="term-heading">模型额度</span>
+                      <span class="term-dim">5 个公网渠道 · 并发查询 · 阈值 60% / 85%</span>
+                    </div>
+                    <div class="term-rule" aria-hidden="true"></div>
+                    <div class="quota-list" id="overview-quotas"></div>
+                  </div>
+
+                  <div class="term-block">
+                    <div class="term-section-row">
+                      <span class="term-heading">今日 Token 消耗</span>
+                      <span class="term-dim">今天 · Tokscale 本地扫描 · 费用为估算</span>
+                    </div>
+                    <div class="term-rule" aria-hidden="true"></div>
+                    <div class="term-token-table" id="overview-tokens"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- PANEL 2: WATCH + EMOJI RACE -->
+              <div role="tabpanel" id="panel-watch" aria-labelledby="tab-watch" hidden="until-found">
+                <div class="tabpanel-inner term-screen">
+                  <div class="watch-toolbar">
+                    <div class="watch-meta">
+                      <span class="watch-countdown" id="watch-countdown">下次刷新 58s</span>
+                      <span class="term-dim">额度 60s / Token 15m · 配置热重载已就绪</span>
+                    </div>
+                    <button type="button" class="watch-refresh-btn" id="watch-refresh-btn">
+                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 8a7 7 0 0 1 12-2l2 6M18 16A7 7 0 0 1 6 18l-2-6"/></svg>
+                      <span>立即刷新（赛马动画）</span>
+                    </button>
+                  </div>
+
+                  <div class="term-block">
+                    <div class="term-section-row">
+                      <span class="term-heading">工作日流光轨道</span>
+                      <span class="term-dim">140ms 相位流光 · 帧局部重绘</span>
+                    </div>
+                    <div class="term-rule" aria-hidden="true"></div>
+                    <div class="term-week-line" id="watch-week-line"></div>
+                  </div>
+
+                  <div class="race-stage" id="race-stage" hidden>
+                    <div class="term-section-row">
+                      <span class="term-heading">并发拉取中 · Emoji 赛马进度</span>
+                      <span class="term-dim" id="race-elapsed">0.0s</span>
+                    </div>
+                    <div class="term-rule" aria-hidden="true"></div>
+                    <pre class="race-output" id="race-output" aria-live="off"></pre>
+                  </div>
+
+                  <div class="term-block" id="watch-quotas-block">
+                    <div class="term-section-row">
+                      <span class="term-heading">实时额度与增量 Delta</span>
+                      <span class="term-dim" id="watch-last-sync">上次同步：刚刚 · 刷新可观察 Delta 变化</span>
+                    </div>
+                    <div class="term-rule" aria-hidden="true"></div>
+                    <div class="quota-list" id="watch-quotas"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- PANEL 3: HISTORY ASCII TRENDS -->
+              <div role="tabpanel" id="panel-history" aria-labelledby="tab-history" hidden="until-found">
+                <div class="tabpanel-inner term-screen">
+                  <div class="history-subbar">
+                    <fieldset class="history-range-group" aria-label="终端历史周期">
+                      <button type="button" class="term-range-btn active" data-term-range="7d">7D</button>
+                      <button type="button" class="term-range-btn" data-term-range="month">本月</button>
+                      <button type="button" class="term-range-btn" data-term-range="year">今年</button>
+                    </fieldset>
+                    <span class="term-dim">按 Token 消耗口径 · 点按或聚焦柱列查看明细</span>
+                  </div>
+
+                  <div class="term-history-kpis" id="term-history-kpis"></div>
+
+                  <div class="term-ascii-stage" id="term-ascii-stage"></div>
+
+                  <div class="term-history-readout" id="term-history-readout">
+                    选择任意日期柱查看当日 Token、费用与主要客户端构成。
+                  </div>
+                </div>
+              </div>
+
+              <!-- PANEL 4: JSON OUTPUT -->
+              <div role="tabpanel" id="panel-json" aria-labelledby="tab-json" hidden="until-found">
+                <div class="tabpanel-inner term-screen">
+                  <div class="json-toolbar">
+                    <span class="term-dim">可直接管道给 jq / Raycast / SketchyBar / Waybar（随上方滑块实时更新）</span>
+                    <button type="button" class="copy-chip" id="copy-json-btn">
+                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>
+                      <span>复制 JSON</span>
+                    </button>
+                  </div>
+                  <pre class="json-code" id="term-json-output"></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: TOKSCALE WEB WORKBENCH PREVIEW -->
+    <section class="section" id="workbench">
+      <div class="container">
+        <div class="section-header reveal-block">
+          <div>
+            <p class="section-kicker">WEB ANALYTICS / <code>llm-usage web</code></p>
+            <h2>本地 Tokscale 资源分析工作台</h2>
+          </div>
+          <p class="section-desc">
+            运行 <code>llm-usage web</code> 即刻在回环地址打开本地分析面板。下方是完全可联动的交互演示沙箱：切换时间范围、筛选客户端、点选项目或模型，点击任意会话行打开五维 Token 构成抽屉。
+          </p>
+        </div>
+
+        <div class="workbench-shell">
+          <div class="wb-topbar">
+            <div class="wb-brand">
+              <strong>LLM / USAGE</strong>
+              <span>TOKSCALE · LOCAL ANALYTICS</span>
+            </div>
+            <div class="wb-status">
+              <span class="wb-dot" aria-hidden="true"></span>
+              <span>DEMO SNAPSHOT · 交互演示数据（全脱敏）</span>
+            </div>
+          </div>
+
+          <!-- SINGLE FILTER ROW ABOVE ALL CHARTS -->
+          <div class="wb-filter-strip">
+            <div class="wb-week">
+              <div class="wb-week-label">
+                <span>工作日进度</span>
+                <small>MON–FRI / 5D</small>
+              </div>
+              <div class="wb-week-track" id="wb-week-track" aria-hidden="true"></div>
+              <span class="wb-week-val" id="wb-week-val">—</span>
+            </div>
+
+            <div class="wb-controls">
+              <fieldset class="segmented" aria-label="时间范围">
+                <button type="button" data-wb-range="today">今日</button>
+                <button type="button" data-wb-range="7d" class="active">近 7 天</button>
+                <button type="button" data-wb-range="30d">近 30 天</button>
+              </fieldset>
+
+              <fieldset class="segmented wb-client-group" aria-label="客户端筛选">
+                <button type="button" data-wb-client="all" class="active">全部</button>
+                <button type="button" data-wb-client="Claude Code">Claude Code</button>
+                <button type="button" data-wb-client="Codex">Codex</button>
+                <button type="button" data-wb-client="Cursor">Cursor</button>
+                <button type="button" data-wb-client="Kimi">Kimi</button>
+              </fieldset>
+
+              <button type="button" class="button wb-reset-btn" id="wb-reset-btn" hidden>重置项目/模型筛选</button>
+            </div>
+          </div>
+
+          <!-- 4 KPI TILES -->
+          <div class="wb-kpis">
+            <div class="kpi-tile">
+              <div class="kpi-label">筛选范围 Token</div>
+              <div class="kpi-value" id="wb-kpi-tokens">—</div>
+              <div class="kpi-foot" id="wb-kpi-tokens-foot">—</div>
+            </div>
+            <div class="kpi-tile">
+              <div class="kpi-label">估算费用</div>
+              <div class="kpi-value" id="wb-kpi-cost">—</div>
+              <div class="kpi-foot" id="wb-kpi-cost-foot">—</div>
+            </div>
+            <div class="kpi-tile">
+              <div class="kpi-label">会话数量</div>
+              <div class="kpi-value" id="wb-kpi-sessions">—</div>
+              <div class="kpi-foot" id="wb-kpi-cache">—</div>
+            </div>
+            <div class="kpi-tile">
+              <div class="kpi-label">累计会话跨度</div>
+              <div class="kpi-value" id="wb-kpi-duration">—</div>
+              <div class="kpi-foot" id="wb-kpi-messages">—</div>
+            </div>
+          </div>
+
+          <div class="wb-scope-bar">
+            <span>ANALYSIS SCOPE</span>
+            <strong id="wb-scope-text">—</strong>
+            <span class="scope-rule" aria-hidden="true"></span>
+            <span id="wb-active-chips">点击下方项目或模型行可交叉筛选</span>
+          </div>
+
+          <!-- MAIN CHARTS GRID -->
+          <div class="wb-main-grid">
+            <article class="panel">
+              <div class="panel-head">
+                <span class="panel-code-tag">TREND</span>
+                <h3>消耗归集趋势</h3>
+                <div class="panel-tools">
+                  <fieldset class="segmented" aria-label="趋势指标">
+                    <button type="button" data-wb-metric="tokens" class="active">TOKEN</button>
+                    <button type="button" data-wb-metric="cost">COST</button>
+                  </fieldset>
+                  <button type="button" class="text-btn" id="wb-trend-table-btn" aria-pressed="false">数据表</button>
+                </div>
+              </div>
+
+              <div class="trend-summary">
+                <strong id="wb-trend-total">—</strong>
+                <span id="wb-trend-caption">—</span>
+              </div>
+
+              <div class="chart-wrap" id="wb-trend-wrap">
+                <button type="button" class="chart-keyboard" id="wb-trend-keyboard" aria-label="消耗归集趋势图，按左右方向键查看每日数据">
+                  <svg class="chart-svg" id="wb-trend-svg" viewBox="0 0 820 250" aria-hidden="true"></svg>
+                </button>
+                <div class="chart-tooltip" id="wb-trend-tooltip" hidden></div>
+              </div>
+
+              <div class="table-wrap chart-table-wrap" id="wb-trend-table" hidden></div>
+            </article>
+
+            <article class="panel">
+              <div class="panel-head">
+                <span class="panel-code-tag">24H</span>
+                <h3>24 小时活跃分布</h3>
+                <span class="panel-sub-code">LOCAL TIME</span>
+              </div>
+
+              <div class="hourly-body">
+                <fieldset class="hourly-plot" id="wb-hourly-plot" aria-label="24小时 Token 分布柱图"></fieldset>
+                <div class="hour-labels" id="wb-hour-labels" aria-hidden="true"></div>
+                <div class="hour-readout" id="wb-hour-readout">
+                  悬停或聚焦任意时段柱条，查看该小时 Token 与会话分布。
+                </div>
+              </div>
+
+              <details class="chart-details">
+                <summary>查看 24 小时完整数据表</summary>
+                <div class="table-wrap hourly-table-wrap" id="wb-hourly-table"></div>
+              </details>
+            </article>
+          </div>
+
+          <!-- SECONDARY GRID: PROJECTS + MODELS -->
+          <div class="wb-secondary-grid">
+            <article class="panel">
+              <div class="panel-head">
+                <span class="panel-code-tag">PROJECTS</span>
+                <h3>项目费用排行</h3>
+                <span class="panel-sub-code">点击交叉筛选</span>
+              </div>
+              <div class="project-list" id="wb-project-list"></div>
+              <div class="panel-foot">支持合并 Worktree 归属 · 再次点击取消筛选</div>
+            </article>
+
+            <article class="panel">
+              <div class="panel-head">
+                <span class="panel-code-tag">MODELS</span>
+                <h3>模型对比</h3>
+                <span class="panel-sub-code">COST / OUTPUT</span>
+              </div>
+              <div class="table-wrap model-table-wrap">
+                <table class="data-table">
+                  <caption class="visually-hidden">模型 Token 与单位输出费用对比</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">模型</th>
+                      <th scope="col">Token</th>
+                      <th scope="col">输出</th>
+                      <th scope="col">费用</th>
+                      <th scope="col">$/1K 输出</th>
+                    </tr>
+                  </thead>
+                  <tbody id="wb-model-rows"></tbody>
+                </table>
+              </div>
+              <div class="panel-foot">点击任意模型名反向筛选全部视图 · 费用按模型公开单价估算</div>
+            </article>
+          </div>
+
+          <!-- SESSIONS DRILLDOWN -->
+          <article class="panel wb-sessions-panel">
+            <div class="panel-head">
+              <span class="panel-code-tag">SESSIONS</span>
+              <h3>会话下钻</h3>
+              <span class="panel-sub-code" id="wb-session-count">—</span>
+              <div class="panel-tools">
+                <label for="wb-session-search" class="visually-hidden">搜索示例会话</label>
+                <input type="search" id="wb-session-search" class="wb-search-input" placeholder="搜索会话 / 项目 / 模型">
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table session-table">
+                <caption class="visually-hidden">示例会话列表，点击会话标题打开五类 Token 构成详情</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">最近活跃</th>
+                    <th scope="col">会话（点击查构成）</th>
+                    <th scope="col">客户端</th>
+                    <th scope="col">项目</th>
+                    <th scope="col">模型</th>
+                    <th scope="col">Token</th>
+                    <th scope="col">费用</th>
+                    <th scope="col">跨度</th>
+                  </tr>
+                </thead>
+                <tbody id="wb-session-rows"></tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: 5 PUBLIC PROVIDERS MATRIX -->
+    <section class="section" id="providers">
+      <div class="container">
+        <div class="section-header reveal-block">
+          <div>
+            <p class="section-kicker">PUBLIC PROVIDERS / 5 BUILT-IN</p>
+            <h2>五大公网渠道开箱接入，30 行扩展自定义渠道</h2>
+          </div>
+          <p class="section-desc">
+            优先复用本机已有客户端登录态实现零配置自动发现；API Key 渠道支持环境变量覆盖与同实现多账号实例并行监控。
+          </p>
+        </div>
+
+        <ul class="provider-grid">
+          <li class="panel provider-card">
+            <div class="provider-card-head">
+              <div>
+                <h3>Claude Code</h3>
+                <span class="provider-tier">Claude Pro / Max</span>
+              </div>
+              <span class="badge badge-good">零配置自动读取</span>
+            </div>
+            <dl class="provider-specs">
+              <div>
+                <dt>凭据来源</dt>
+                <dd><code>macOS Keychain</code> 或 <code>~/.claude/.credentials.json</code></dd>
+              </div>
+              <div>
+                <dt>监测维度</dt>
+                <dd>5 小时窗口 · 7 天周限额 · 重置倒计时</dd>
+              </div>
+              <div>
+                <dt>环境变量</dt>
+                <dd><code>LLM_USAGE_CLAUDE_ACCESS_TOKEN</code></dd>
+              </div>
+            </dl>
+          </li>
+
+          <li class="panel provider-card">
+            <div class="provider-card-head">
+              <div>
+                <h3>Codex</h3>
+                <span class="provider-tier">ChatGPT Plus / Pro</span>
+              </div>
+              <span class="badge badge-good">零配置自动读取</span>
+            </div>
+            <dl class="provider-specs">
+              <div>
+                <dt>凭据来源</dt>
+                <dd>自动读取 <code>~/.codex/auth.json</code></dd>
+              </div>
+              <div>
+                <dt>监测维度</dt>
+                <dd>5 小时主窗口 · 周限额 · 可用重置券数</dd>
+              </div>
+              <div>
+                <dt>环境变量</dt>
+                <dd><code>LLM_USAGE_CODEX_ACCESS_TOKEN</code></dd>
+              </div>
+            </dl>
+          </li>
+
+          <li class="panel provider-card">
+            <div class="provider-card-head">
+              <div>
+                <h3>Kimi Coding</h3>
+                <span class="provider-tier">Kimi 编程订阅</span>
+              </div>
+              <span class="badge">多账号实例</span>
+            </div>
+            <dl class="provider-specs">
+              <div>
+                <dt>凭据来源</dt>
+                <dd><code>config.yaml</code> 或 API Key 环境变量</dd>
+              </div>
+              <div>
+                <dt>监测维度</dt>
+                <dd>周限额（已用 / 上限 / 剩余）· 5 小时限额</dd>
+              </div>
+              <div>
+                <dt>环境变量</dt>
+                <dd><code>LLM_USAGE_KIMI_API_KEY</code></dd>
+              </div>
+            </dl>
+          </li>
+
+          <li class="panel provider-card">
+            <div class="provider-card-head">
+              <div>
+                <h3>GLM Coding Pro</h3>
+                <span class="provider-tier">智谱编程套餐</span>
+              </div>
+              <span class="badge">多账号实例</span>
+            </div>
+            <dl class="provider-specs">
+              <div>
+                <dt>凭据来源</dt>
+                <dd>API Key + 可选 <code>Cookie</code></dd>
+              </div>
+              <div>
+                <dt>监测维度</dt>
+                <dd>5 小时 Token 限额 · 月度 MCP 额度</dd>
+              </div>
+              <div>
+                <dt>环境变量</dt>
+                <dd><code>LLM_USAGE_GLM_API_KEY</code></dd>
+              </div>
+            </dl>
+          </li>
+
+          <li class="panel provider-card">
+            <div class="provider-card-head">
+              <div>
+                <h3>Grok</h3>
+                <span class="provider-tier">SuperGrok</span>
+              </div>
+              <span class="badge badge-good">零配置自动读取</span>
+            </div>
+            <dl class="provider-specs">
+              <div>
+                <dt>凭据来源</dt>
+                <dd>自动读取 <code>~/.grok/auth.json</code>（<code>grok login</code>）</dd>
+              </div>
+              <div>
+                <dt>监测维度</dt>
+                <dd>周 / 月会员额度 · 剩余百分比 · 重置时间</dd>
+              </div>
+              <div>
+                <dt>扩展路径</dt>
+                <dd>只读不刷新凭据 · 兼容 OIDC 登录态</dd>
+              </div>
+            </dl>
+          </li>
+        </ul>
+
+        <!-- EXTENSIBILITY & MULTI-ACCOUNT CODE CARD -->
+        <div class="panel ext-panel">
+          <div class="ext-header">
+            <div>
+              <h3>极简扩展协议与多账号隔离</h3>
+              <p>纯 ESM 插件契约，只返回 <code>label</code> 与 <code>percent</code> 即可接入终端进度条、watch 增量对比与 JSON 载荷。</p>
+            </div>
+            <div class="tablist ext-tablist" role="tablist" focusgroup="tablist nomemory" aria-label="扩展与配置示例">
+              <button type="button" role="tab" id="tab-ext-custom" aria-selected="true" tabindex="0" focusgroupstart data-panel="panel-ext-custom">30 行写自己的 Provider</button>
+              <button type="button" role="tab" id="tab-ext-multi" aria-selected="false" tabindex="-1" data-panel="panel-ext-multi">同渠道多账号实例</button>
+            </div>
+          </div>
+
+          <div class="tab-panels">
+            <div role="tabpanel" id="panel-ext-custom" aria-labelledby="tab-ext-custom">
+              <div class="tabpanel-inner code-shell">
+                <div class="code-shell-head">
+                  <span>src/providers/my-provider.mjs</span>
+                  <button type="button" class="copy-chip" data-copy-target="code-custom-provider">复制代码</button>
+                </div>
+                <pre><code id="code-custom-provider">export default {
+  name: 'My Provider',
+  color: '\x1b[32m',
+
+  async fetch(config) {
+    if (!config.api_key) {
+      throw new Error('缺少配置：LLM_USAGE_MY_API_KEY 或 providers.my.api_key');
+    }
+    const res = await fetch('https://api.example.com/v1/usage', {
+      headers: { Authorization: `Bearer ${config.api_key}` },
+    });
+    const data = await res.json();
+    return {
+      meta: data.plan,
+      lines: [
+        {
+          label: '周限额',
+          used: data.used,
+          limit: data.limit,
+          unit: '次',
+          percent: (data.used / data.limit) * 100,
+          remaining: data.limit - data.used,
+          resetTime: data.reset_at,
+        },
+      ],
+    };
+  },
+};</code></pre>
+              </div>
+            </div>
+
+            <div role="tabpanel" id="panel-ext-multi" aria-labelledby="tab-ext-multi" hidden="until-found">
+              <div class="tabpanel-inner code-shell">
+                <div class="code-shell-head">
+                  <span>~/.config/llm-usage/config.yaml</span>
+                  <button type="button" class="copy-chip" data-copy-target="code-multi-account">复制配置</button>
+                </div>
+                <pre><code id="code-multi-account">providers:
+  kimi:
+    enabled: true
+    api_key: "sk-work-xxxx"
+    label: "Kimi 工作号"
+  kimi-personal:
+    type: kimi
+    enabled: true
+    api_key: "sk-personal-xxxx"
+    label: "Kimi 个人号"
+watch:
+  quota_interval_sec: 60
+  token_interval_sec: 900</code></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: SECURITY BOUNDARIES + INTERACTIVE INSTALL LAB -->
+    <section class="section" id="security">
+      <div class="container">
+        <div class="section-header reveal-block">
+          <div>
+            <p class="section-kicker">LOCAL-FIRST SECURITY / FOUR HARD BOUNDARIES</p>
+            <h2>纯本地架构与四道安全硬边界</h2>
+          </div>
+          <p class="section-desc">
+            处理 API Key 与订阅登录态容不得半点模糊。从网络监听范围、文件权限位到日志脱敏，所有防护全部内置在运行链路里。
+          </p>
+        </div>
+
+        <ul class="security-grid">
+          <li class="security-cell">
+            <div class="security-icon" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="9"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            </div>
+            <h3><code>127.0.0.1</code> + 一次性令牌</h3>
+            <p><code>llm-usage web</code> 仅绑定本机回环地址并生成随机一次性会话 Token，局域网与外部主机均无法访问。</p>
+          </li>
+
+          <li class="security-cell">
+            <div class="security-icon" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6.5v5.2c0 4.9 3.4 8.6 8 9.8 4.6-1.2 8-4.9 8-9.8V6.5L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>
+            </div>
+            <h3>配置文件自动 <code>chmod 600</code></h3>
+            <p>写入 <code>~/.config/llm-usage/config.yaml</code> 时自动收紧权限至仅当前用户可读写；异常输出自动替换密钥为 <code>***</code>。</p>
+          </li>
+
+          <li class="security-cell">
+            <div class="security-icon" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/><path d="M4 4l16 16"/></svg>
+            </div>
+            <h3>Web 面板默认掩码展示</h3>
+            <p>配置页对所有 API Key、Token 与 Cookie 默认掩码，保存后运行中的 <code>--watch</code> 两秒内自动热重载。</p>
+          </li>
+
+          <li class="security-cell">
+            <div class="security-icon" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17V7l8-4 8 4v10l-8 4-8-4Z"/><path d="M4 7l8 4 8-4M12 11v10"/></svg>
+            </div>
+            <h3><code>--offline</code> 离线零上报</h3>
+            <p>本地 Token 分析由 Tokscale 离线读取客户端日志，不调用任何 LLM 生成摘要，不向云端发送遥测数据。</p>
+          </li>
+        </ul>
+
+        <!-- INTERACTIVE INSTALL LAB -->
+        <div class="install-grid" id="install">
+          <div class="panel install-panel">
+            <div class="panel-head">
+              <span class="panel-code-tag">INSTALL</span>
+              <h3>快速安装实验室</h3>
+              <span class="panel-sub-code">NODE ≥ 18</span>
+            </div>
+
+            <div class="install-body">
+              <div class="tablist install-tablist" role="tablist" focusgroup="tablist nomemory" aria-label="安装方式">
+                <button type="button" role="tab" id="tab-npm" aria-selected="true" tabindex="0" focusgroupstart data-panel="panel-npm">npm</button>
+                <button type="button" role="tab" id="tab-pnpm" aria-selected="false" tabindex="-1" data-panel="panel-pnpm">pnpm</button>
+                <button type="button" role="tab" id="tab-npx" aria-selected="false" tabindex="-1" data-panel="panel-npx">npx 免安装</button>
+                <button type="button" role="tab" id="tab-source" aria-selected="false" tabindex="-1" data-panel="panel-source">源码安装</button>
+              </div>
+
+              <div class="tab-panels">
+                <div role="tabpanel" id="panel-npm" aria-labelledby="tab-npm">
+                  <div class="tabpanel-inner install-code-box">
+                    <pre><code>npm install -g @michaelooo/llm-usage
+llm-usage</code></pre>
+                    <button type="button" class="copy-chip" data-copy="npm install -g @michaelooo/llm-usage">复制安装命令</button>
+                  </div>
+                </div>
+
+                <div role="tabpanel" id="panel-pnpm" aria-labelledby="tab-pnpm" hidden="until-found">
+                  <div class="tabpanel-inner install-code-box">
+                    <pre><code>pnpm add -g @michaelooo/llm-usage
+llm-usage</code></pre>
+                    <button type="button" class="copy-chip" data-copy="pnpm add -g @michaelooo/llm-usage">复制安装命令</button>
+                  </div>
+                </div>
+
+                <div role="tabpanel" id="panel-npx" aria-labelledby="tab-npx" hidden="until-found">
+                  <div class="tabpanel-inner install-code-box">
+                    <pre><code>npx @michaelooo/llm-usage
+# 或直接启动本地 Web 分析工作台
+npx @michaelooo/llm-usage web</code></pre>
+                    <button type="button" class="copy-chip" data-copy="npx @michaelooo/llm-usage">复制免安装命令</button>
+                  </div>
+                </div>
+
+                <div role="tabpanel" id="panel-source" aria-labelledby="tab-source" hidden="until-found">
+                  <div class="tabpanel-inner install-code-box">
+                    <pre><code>git clone https://github.com/Michaelooo/llm-usage.git
+cd llm-usage
+pnpm install
+pnpm start</code></pre>
+                    <button type="button" class="copy-chip" data-copy="git clone https://github.com/Michaelooo/llm-usage.git && cd llm-usage && pnpm install && pnpm start">复制源码命令</button>
+                  </div>
+                </div>
+              </div>
+
+              <p class="install-note">
+                首次运行若在交互式终端，将自动引导配置；默认配置文件位于 <code>~/.config/llm-usage/config.yaml</code>。
+              </p>
+            </div>
+          </div>
+
+          <div class="panel cheatsheet-panel">
+            <div class="panel-head">
+              <span class="panel-code-tag">CLI</span>
+              <h3>常用命令速查</h3>
+              <span class="panel-sub-code">点击整行复制</span>
+            </div>
+
+            <ul class="cmd-list">
+              <li>
+                <button type="button" class="cmd-row" data-copy="llm-usage">
+                  <code>llm-usage</code>
+                  <span>查看全部已启用渠道额度 + 今日 Token 汇总</span>
+                  <span class="cmd-copy-hint">复制</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="cmd-row" data-copy="llm-usage --watch">
+                  <code>llm-usage --watch</code>
+                  <span>常驻原地刷新看板 · 支持赛马加载与配置热重载</span>
+                  <span class="cmd-copy-hint">复制</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="cmd-row" data-copy="llm-usage web">
+                  <code>llm-usage web</code>
+                  <span>启动本地 Tokscale 资源分析工作台与配置面板</span>
+                  <span class="cmd-copy-hint">复制</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="cmd-row" data-copy="llm-usage token tui">
+                  <code>llm-usage token tui</code>
+                  <span>打开 Tokscale 交互式终端界面深挖历史消耗</span>
+                  <span class="cmd-copy-hint">复制</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="cmd-row" data-copy="llm-usage --update">
+                  <code>llm-usage --update</code>
+                  <span>检查并更新到 npm 最新开源版本</span>
+                  <span class="cmd-copy-hint">复制</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="cmd-row" data-copy="llm-usage --json">
+                  <code>llm-usage --json</code>
+                  <span>输出结构化 JSON，方便接入状态栏与自动化脚本</span>
+                  <span class="cmd-copy-hint">复制</span>
+                </button>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <strong>LLM / USAGE</strong>
+        <span>@michaelooo/llm-usage · MIT License · Local-First CLI</span>
+      </div>
+      <nav class="footer-links" aria-label="外部链接">
+        <a href="https://github.com/Michaelooo/llm-usage" target="_blank" rel="noopener noreferrer">GitHub 仓库</a>
+        <a href="https://www.npmjs.com/package/@michaelooo/llm-usage" target="_blank" rel="noopener noreferrer">npm 包页</a>
+        <a href="https://github.com/Michaelooo/llm-usage/blob/main/docs/providers.md" target="_blank" rel="noopener noreferrer">Provider 文档</a>
+        <a href="https://github.com/Michaelooo/llm-usage/issues" target="_blank" rel="noopener noreferrer">提交 Issue</a>
+      </nav>
+      <p class="footer-disclaimer">
+        本页展示的额度与 Tokscale 数据均为脱敏演示模拟数据；工具实际运行时直接读取本机客户端登录态与服务商用量接口，统计结果仅供日常监控参考。
+      </p>
+    </div>
+  </footer>
+
+  <!-- NATIVE MODAL DIALOG DRAWER FOR SESSION DETAILS -->
+  <dialog id="session-dialog" class="session-drawer" closedby="any" aria-labelledby="session-dialog-title">
+    <div class="drawer-head">
+      <div class="drawer-head-meta">
+        <span class="panel-code-tag">SESSION INSPECTOR</span>
+        <span class="drawer-subtitle" id="drawer-session-id">—</span>
+      </div>
+      <button type="button" class="drawer-close" id="drawer-close-btn" autofocus aria-label="关闭会话详情">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+
+    <div class="drawer-body">
+      <h1 id="session-dialog-title">—</h1>
+      <p class="drawer-desc" id="drawer-session-summary">—</p>
+
+      <div class="drawer-kpis">
+        <div class="drawer-kpi">
+          <span>TOTAL TOKEN</span>
+          <strong id="drawer-tokens">—</strong>
+        </div>
+        <div class="drawer-kpi">
+          <span>EST. COST</span>
+          <strong id="drawer-cost">—</strong>
+        </div>
+        <div class="drawer-kpi">
+          <span>MESSAGES</span>
+          <strong id="drawer-messages">—</strong>
+        </div>
+        <div class="drawer-kpi">
+          <span>DURATION</span>
+          <strong id="drawer-duration">—</strong>
+        </div>
+      </div>
+
+      <section class="drawer-section">
+        <h2>五类 Token 构成</h2>
+        <div class="token-breakdown" id="drawer-token-breakdown"></div>
+      </section>
+
+      <section class="drawer-section">
+        <h2>会话元数据</h2>
+        <dl class="drawer-meta" id="drawer-meta"></dl>
+      </section>
+    </div>
+
+    <div class="drawer-actions">
+      <button type="button" class="button" id="drawer-filter-project">按此项目筛选工作台</button>
+      <button type="button" class="button button-primary" id="drawer-filter-model">按此模型筛选工作台</button>
+    </div>
+  </dialog>
+
+  <!-- CENTRALIZED POLITE LIVE REGION TOAST -->
+  <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

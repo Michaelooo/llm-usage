@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="llm-usage">
+  <title>llm-usage</title>
+  <path d="M4 4h48l8 8v48H12l-8-8V4Z" fill="#0d120f" stroke="#2c362e" stroke-width="2"/>
+  <path d="M13 14h10v28h28v9H13V14Z" fill="#c7ff3d"/>
+  <rect x="28" y="25" width="9" height="13" fill="#8ed6ae"/>
+  <rect x="41" y="14" width="10" height="24" stroke="#c7ff3d" stroke-width="2.5"/>
+  <rect x="44.5" y="17.5" width="3" height="3" fill="#c7ff3d"/>
+</svg>
