@@ -334,7 +334,7 @@ async function runWebCommand(args) {
 
   let session;
   try {
-    session = await startWebServer({ port: args.webPort });
+    session = await startWebServer({ port: args.webPort, enableDiskCache: true, prewarm: true });
   } catch (error) {
     console.error(`\n配置面板启动失败: ${error.message}`);
     process.exitCode = 1;

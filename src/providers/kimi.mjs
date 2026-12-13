@@ -1,4 +1,15 @@
 import { fetchJson } from '../utils.mjs';
+import { probeOpenAiChat } from './model-probe.mjs';
+
+const DEFAULT_BASE_URL = 'https://api.kimi.com/coding';
+
+function kimiCapabilities(item) {
+  const caps = [];
+  if (item?.supports_reasoning) caps.push('推理');
+  if (item?.supports_image_in) caps.push('图像');
+  if (item?.supports_video_in) caps.push('视频');
+  return caps;
+}
 
 function windowLabel(window) {
   const duration = Number(window.duration ?? 0);
@@ -16,6 +27,42 @@ function windowLabel(window) {
 export default {
   name: 'Kimi Coding',
   color: '\x1b[35m',
+
+  async listModels(config, { signal } = {}) {
+    const apiKey = config?.api_key;
+    if (!apiKey) {
+      throw new Error('缺少配置：LLM_USAGE_KIMI_API_KEY 或 providers.kimi.api_key');
+    }
+    const baseUrl = (config.base_url || DEFAULT_BASE_URL).replace(/\/$/, '');
+    const data = await fetchJson(`${baseUrl}/v1/models`, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      ...(signal ? { signal } : {}),
+    });
+    const items = Array.isArray(data) ? data : data?.data || data?.models || [];
+    return {
+      models: items.map(item => ({
+        id: item?.id,
+        name: item?.display_name || item?.name || item?.id,
+        capabilities: kimiCapabilities(item),
+      })),
+      meta: '渠道返回',
+    };
+  },
+
+  async probeModel(config, modelId, { signal, fetchImpl } = {}) {
+    const apiKey = config?.api_key;
+    if (!apiKey) {
+      throw new Error('缺少配置：LLM_USAGE_KIMI_API_KEY 或 providers.kimi.api_key');
+    }
+    const baseUrl = (config.base_url || DEFAULT_BASE_URL).replace(/\/$/, '');
+    return probeOpenAiChat({
+      url: `${baseUrl}/v1/chat/completions`,
+      headers: { Authorization: `Bearer ${apiKey}`, 'User-Agent': 'claude-code/2.1' },
+      model: modelId,
+      signal,
+      fetchImpl,
+    });
+  },
 
   async fetch(config) {
     const url = 'https://api.kimi.com/coding/v1/usages';

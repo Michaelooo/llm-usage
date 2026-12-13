@@ -1,159 +1,300 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
 <title>llm-usage 配置</title>
-<script>try { document.documentElement.dataset.theme = localStorage.getItem('llm-usage-theme') || 'dark'; } catch {}</script>
+<script data-theme-init>try{const t=localStorage.getItem('llm-usage-theme');if(t==='dark'||t==='light'){document.documentElement.dataset.theme=t;document.querySelector('meta[name="color-scheme"]').content=t;}}catch{}</script>
+<link rel="stylesheet" href="/ui.css">
 <style>
-:root {
-  --bg:#090c0b; --card:#101411; --border:#2a322b; --text:#edf2e9; --muted:#a2aca1;
-  --accent:#c7ff3d; --accent-ink:#10150a; --ok:#8ed6ae; --warn:#ffc247; --warn-bg:#332912;
-  --err:#ff7356; --err-bg:#351b15; --input-bg:#090c0b; --line-soft:#1b211c; --surface-2:#151a16;
+body { padding-bottom: 84px; }
+
+.toc {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
 }
-html[data-theme="light"] {
-  --bg:#eef0e9; --card:#f8faf3; --border:#c9d0c1; --text:#192018; --muted:#586354;
-  --accent:#5e8000; --accent-ink:#ffffff; --ok:#237a4d; --warn:#9c5c00; --warn-bg:#f1e3c7;
-  --err:#b83920; --err-bg:#f4dcd4; --input-bg:#f8faf3; --line-soft:#dde2d5; --surface-2:#f0f3e9;
+.toc-chip {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
-* { box-sizing:border-box; }
-body { margin:0; padding:0 0 88px; background:var(--bg); color:var(--text); font:13px/1.55 "Avenir Next","PingFang SC","Microsoft YaHei",sans-serif; }
-body::before { content:""; position:fixed; inset:0; pointer-events:none; z-index:-1; background-image:linear-gradient(rgba(127,137,127,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(127,137,127,.06) 1px,transparent 1px); background-size:24px 24px; }
-button,input,select,a { -webkit-tap-highlight-color:transparent; }
-button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
-a { color:inherit; }
-.rail { position:fixed; inset:0 auto 0 0; width:70px; border-right:1px solid var(--border); background:var(--card); display:flex; flex-direction:column; align-items:center; z-index:10; }
-.brand { width:70px; height:70px; display:grid; place-items:center; color:var(--accent); border-bottom:1px solid var(--border); }
-.brand svg { width:28px; height:28px; }
-.rail-nav { display:grid; gap:10px; padding-top:26px; }
-.rail-link { position:relative; width:46px; height:46px; display:grid; place-items:center; color:var(--muted); text-decoration:none; }
-.rail-link.active { color:var(--accent); background:rgba(199,255,61,.09); }
-.rail-link.active::before { content:""; position:absolute; left:-12px; width:2px; height:24px; background:var(--accent); }
-.rail-link span { position:absolute; left:56px; padding:5px 9px; background:var(--text); color:var(--bg); font-size:11px; white-space:nowrap; opacity:0; pointer-events:none; transition:.18s; }
-.rail-link:hover span { opacity:1; }
-.icon { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:square; stroke-linejoin:miter; }
-.shell { margin-left:70px; min-height:100vh; }
-.topbar { max-width:none; height:70px; margin:0; padding:0 32px; display:flex; align-items:center; justify-content:space-between; gap:20px; border-bottom:1px solid var(--border); background:var(--bg); position:sticky; top:0; z-index:8; }
-.product { display:flex; align-items:baseline; gap:13px; }
-.product strong { font:700 20px/1 "DIN Alternate","Avenir Next",sans-serif; letter-spacing:.09em; }
-.product span,.config-state { color:var(--muted); font:9px ui-monospace,SFMono-Regular,Consolas,monospace; letter-spacing:.1em; }
-.config-state { display:flex; align-items:center; gap:8px; }
-.config-state::before { content:""; width:6px; height:6px; background:var(--ok); }
-.icon-button { width:38px; height:38px; min-height:38px; padding:0; border:1px solid var(--border); background:var(--card); display:grid; place-items:center; }
-.icon-button:hover { color:var(--accent); }
-main.main { max-width:960px; margin:0 auto; padding:30px 32px 40px; }
-.config-heading { margin-bottom:24px; }
-.eyebrow { display:flex; align-items:center; gap:10px; color:var(--muted); font:9px ui-monospace,SFMono-Regular,Consolas,monospace; letter-spacing:.12em; margin-bottom:12px; }
-.eyebrow::before { content:""; width:22px; height:1px; background:var(--accent); }
-.back-link { display:inline-block; margin-bottom:14px; color:var(--muted); text-decoration:none; font:11px ui-monospace,SFMono-Regular,Consolas,monospace; }
-.back-link:hover { color:var(--accent); }
-h1 { font-size:30px; line-height:1.2; letter-spacing:-.035em; margin:0 0 8px; }
-h1 span { margin-left:12px; color:var(--muted); font:500 15px "DIN Alternate","Avenir Next",sans-serif; letter-spacing:.1em; }
-.config-heading code { color:var(--muted); font:10px ui-monospace,SFMono-Regular,Consolas,monospace; overflow-wrap:anywhere; }
-.card { background:var(--card); border:1px solid var(--border); border-radius:0; padding:18px 20px; margin-bottom:14px; clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,12px 100%,0 calc(100% - 12px)); }
-.card-head { display:flex; align-items:center; gap:12px; padding-bottom:14px; border-bottom:1px solid var(--line-soft); }
-.card-head h2 { font-size:14px; margin:0; font-weight:700; }
-.card-head .name { color:var(--muted); font:10px ui-monospace,SFMono-Regular,Consolas,monospace; }
-.spacer { flex:1; }
-/* 标签列和控件列由 .body 统一定义，.row 用 display:contents 把子元素直接交给这个网格 */
-.body { margin-top:16px; display:grid; grid-template-columns:130px minmax(0,1fr); gap:10px 12px; align-items:start; }
-.card.off .body { opacity:.5; }
-.row { display:contents; }
-.row > label { color:var(--muted); padding-top:9px; font-size:12px; }
-.control { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
-input[type=text],input[type=password],input[type=number],select { flex:1; min-width:0; min-height:36px; padding:7px 10px; border:1px solid var(--border); border-radius:0; background:var(--input-bg); color:var(--text); font:inherit; font-size:12px; }
-input[type=number] { flex:0 0 110px; }
-input[type=checkbox] { accent-color:var(--accent); }
-input.mono { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; }
-input.bad { border-color:var(--err); }
-.hint { color:var(--muted); font-size:11px; grid-column:2; margin:-5px 0 2px; }
-.hint.warn { color:var(--warn); }
-button { min-height:32px; padding:6px 13px; border:1px solid var(--border); border-radius:0; background:var(--card); color:var(--text); font:inherit; font-size:12px; cursor:pointer; }
-button:hover { border-color:var(--accent); color:var(--accent); }
-button.primary { background:var(--accent); border-color:var(--accent); color:var(--accent-ink); }
-button.primary:hover { opacity:.9; color:var(--accent-ink); filter:brightness(1.05); }
-button.link { border:0; background:none; color:var(--muted); padding:6px 4px; }
-button.link:hover { color:var(--accent); }
-button.danger:hover { border-color:var(--err); color:var(--err); }
-button[disabled] { opacity:.5; cursor:default; }
-.switch { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:12px; }
-.result { font-size:12px; margin-left:2px; }
-.result.ok { color:var(--ok); }
-.result.err { color:var(--err); }
-.banner { border-radius:0; padding:11px 14px; margin:0 0 12px; font-size:12px; display:none; }
-.banner.show { display:block; }
-.banner.ok { background:var(--card); border:1px solid var(--ok); color:var(--ok); }
-.banner.err { background:var(--card); border:1px solid var(--err); color:var(--err); }
-.banner ul { margin:6px 0 0; padding-left:18px; }
-.addbar { display:flex; gap:8px; align-items:center; margin:6px 0 20px; }
-.addbar select { flex:0 0 190px; }
-.savebar { position:fixed; left:70px; right:0; bottom:0; background:var(--card); border-top:1px solid var(--border); padding:12px 32px; backdrop-filter:blur(16px); }
-.savebar .inner { max-width:960px; margin:0 auto; display:flex; align-items:center; gap:12px; }
-.savebar #save { min-width:92px; min-height:38px; }
-.savebar .status { font-size:11px; color:var(--muted); }
-.savebar .status.ok { color:var(--ok); }
-.savebar .status.err { color:var(--err); }
-@media (max-width:760px) {
-  .rail { display:none; }
-  .shell { margin-left:0; }
-  .topbar { height:60px; padding:0 16px; }
-  .product span { display:none; }
-  main.main { padding:22px 14px 30px; }
-  .body { grid-template-columns:100px minmax(0,1fr); }
-  .card { padding:16px 14px; }
-  .savebar { left:0; padding:12px 14px; }
-  .addbar { flex-wrap:wrap; }
-  .addbar select { flex:1 1 150px; }
+.toc-chip:hover { border-color: var(--accent); color: var(--ink); }
+.toc-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ink-3);
+}
+.toc-chip.on .toc-dot { background: var(--good); }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  margin-bottom: 12px;
+  scroll-margin-top: 76px;
+}
+.card-head {
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.card.expanded .card-head {
+  border-bottom: 1px solid var(--line-soft);
+}
+.card-title-group {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.card-head h2 { font-size: 15px; margin: 0; font-weight: 600; }
+.card-head .name { color: var(--ink-3); font: 12px var(--mono); }
+.spacer { flex: 1; }
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.card-body {
+  padding: 16px 18px 18px;
+  display: grid;
+  grid-template-columns: 144px minmax(0, 1fr);
+  gap: 12px 14px;
+  align-items: start;
+}
+.card:not(.expanded) .card-body { display: none; }
+
+.row { display: contents; }
+.row > label {
+  color: var(--ink-2);
+  padding-top: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.control {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+input[type=text],input[type=password],input[type=number],select {
+  flex: 1 1 200px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+input[type=number] { flex: 0 0 120px; }
+input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent-strong); }
+input.mono { font-family: var(--mono); }
+input.bad { border-color: var(--danger); background: var(--danger-soft); }
+
+.hint {
+  color: var(--ink-3);
+  font-size: 12px;
+  grid-column: 2;
+  margin: -6px 0 2px;
+  line-height: 1.45;
+}
+.hint.warn { color: var(--warning); font-weight: 500; }
+.inline-hint { color: var(--ink-3); font-size: 12px; }
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 4px;
+  color: var(--ink-2);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.test-row {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+}
+.result { font-size: 13px; color: var(--ink-2); }
+.result.ok { color: var(--good); font-weight: 500; }
+.result.err { color: var(--danger); font-weight: 500; }
+
+.banner-box {
+  display: none;
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+}
+.banner-box.show { display: block; }
+.banner-box.ok { background: var(--good-soft); border: 1px solid var(--good); color: var(--good); }
+.banner-box.err { background: var(--danger-soft); border: 1px solid var(--danger); color: var(--danger); }
+.banner-box ul { margin: 6px 0 0; padding-left: 18px; }
+.banner-box li { margin-top: 3px; }
+
+.addbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin: 4px 0 16px;
+  background: var(--surface);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-md);
+}
+.addbar select { flex: 0 1 200px; }
+
+.savebar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 15;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  padding: 12px 24px;
+  box-shadow: 0 -4px 18px var(--shadow);
+}
+.savebar .inner {
+  width: min(920px, 100%);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.savebar #save { min-width: 96px; }
+.savebar .status { font-size: 13px; color: var(--ink-2); }
+.savebar .status.ok { color: var(--good); font-weight: 500; }
+.savebar .status.err { color: var(--danger); font-weight: 500; }
+
+@media (max-width: 760px) {
+  .card-head { padding: 12px 14px; }
+  .card-body {
+    padding: 14px;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .row > label { padding-top: 4px; }
+  .hint, .test-row { grid-column: 1; margin-top: -2px; }
+  .card-body input, .card-body select, .addbar select { font-size: 16px; }
+  .savebar { padding: 10px 14px; }
+  .addbar select { flex: 1 1 160px; }
 }
 </style>
 </head>
 <body>
-<aside class="rail" aria-label="主导航">
-  <div class="brand" role="img" aria-label="LLM Usage"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 5h7v17h5V10h6v12h6v5H4V5Z" fill="currentColor"/><path d="M22 4h6v12h-6z" stroke="currentColor"/></svg></div>
-  <nav class="rail-nav">
-    <a class="rail-link" href="/" id="config-home-link" aria-label="资源分析"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M7 15l4-5 3 3 5-7"/></svg><span>资源分析</span></a>
-    <a class="rail-link active" href="/config" id="config-current-link" aria-current="page" aria-label="资源配置"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10m4 0h2M4 17h3m4 0h9M14 4v6M7 14v6"/></svg><span>资源配置</span></a>
-  </nav>
-</aside>
-<div class="shell">
 <header class="topbar">
-  <div class="product"><strong>LLM / USAGE</strong><span>TOKSCALE · LOCAL ANALYTICS</span></div>
-  <div class="config-state">LOCAL / CONFIG</div>
-  <button type="button" class="icon-button" id="config-theme-toggle" aria-label="切换明暗主题"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="4"/></svg></button>
+  <div class="topbar-inner">
+    <a class="brand" href="/" id="back-dashboard">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5M4 19h16M8 14l3-4 3 3 5-7"/></svg>
+      </span>
+      <span>llm-usage</span>
+    </a>
+    <nav class="topnav" aria-label="主导航">
+      <a class="nav-link" href="/" id="config-home-link">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M7 15l4-5 3 3 5-7"/></svg>
+        <span>资源分析</span>
+      </a>
+      <a class="nav-link" href="/models" id="models-link">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h6"/></svg>
+        <span>模型目录</span>
+      </a>
+      <a class="nav-link active" href="/config" id="config-current-link" aria-current="page">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10m4 0h2M4 17h3m4 0h9M14 4v6M7 14v6"/></svg>
+        <span>资源配置</span>
+      </a>
+    </nav>
+    <div class="top-actions">
+      <button type="button" class="icon-button theme-toggle" id="config-theme-toggle" aria-label="切换明暗主题">
+        <svg class="icon icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+        <svg class="icon icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+      </button>
+    </div>
+  </div>
 </header>
-<main class="main">
-  <section class="config-heading">
-    <div class="eyebrow">LOCAL SETTINGS / CONFIG.YAML</div>
-    <a href="/" id="back-dashboard" class="back-link">← 返回资源分析</a>
-    <h1>资源配置<span>/ CONFIG</span></h1>
-    <code id="config-path"></code>
+
+<main class="main narrow">
+  <section class="page-heading">
+    <div>
+      <h1>资源配置</h1>
+      <p class="page-subtitle mono" id="config-path">正在读取配置路径…</p>
+    </div>
+    <div class="heading-actions">
+      <button type="button" class="button sm" id="toggle-all-cards">展开全部渠道</button>
+    </div>
   </section>
-  <div id="banner" class="banner"></div>
+
+  <nav class="toc" id="provider-toc" aria-label="快速跳转到渠道"></nav>
+  <div id="banner" class="banner-box" role="alert" aria-live="assertive"></div>
   <div id="app"></div>
 </main>
+
 <footer class="savebar">
   <div class="inner">
-    <button type="button" id="save" class="primary">保存</button>
-    <span id="status" class="status"></span>
+    <button type="button" id="save" class="button primary">保存配置</button>
+    <span id="dirty-badge" class="badge warn" hidden>有未保存修改</span>
+    <span id="status" class="status" role="status" aria-live="polite"></span>
   </div>
 </footer>
-</div>
-<script>
+
+<script type="module">
+import { initThemeToggle } from '/ui.js';
+
 const TOKEN = new URLSearchParams(location.search).get('t') || '';
 document.getElementById('back-dashboard').href = `/?t=${encodeURIComponent(TOKEN)}`;
 document.getElementById('config-home-link').href = `/?t=${encodeURIComponent(TOKEN)}`;
+document.getElementById('models-link').href = `/models?t=${encodeURIComponent(TOKEN)}`;
 document.getElementById('config-current-link').href = `/config?t=${encodeURIComponent(TOKEN)}`;
+initThemeToggle('#config-theme-toggle');
+
 const app = document.getElementById('app');
+const toc = document.getElementById('provider-toc');
 const banner = document.getElementById('banner');
 const statusText = document.getElementById('status');
+const dirtyBadge = document.getElementById('dirty-badge');
+const toggleAllBtn = document.getElementById('toggle-all-cards');
+
 let view = null;
+let dirty = false;
 let nodesByPath = {};
+let idSeq = 0;
+const testResults = new WeakMap();
 
 async function api(path, options = {}) {
   const headers = { 'X-Auth-Token': TOKEN };
   if (options.body) headers['Content-Type'] = 'application/json';
-  const res = await fetch(path, { ...options, headers });
+  const res = await fetch(path, { ...options, headers, cache: 'no-store' });
   const data = await res.json().catch(() => ({}));
   return { ok: res.ok, status: res.status, data };
 }
@@ -166,7 +307,6 @@ function el(tag, props, ...children) {
     else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
     else if (value !== null && value !== undefined && value !== false) node.setAttribute(key, value === true ? '' : value);
   }
-  // renderField 之类的辅助函数返回的是「行 + 提示」数组，嵌套层级不止一层
   for (const child of children.flat(Infinity)) {
     if (child === null || child === undefined || child === false) continue;
     node.append(child);
@@ -174,8 +314,25 @@ function el(tag, props, ...children) {
   return node;
 }
 
+function markDirty() {
+  if (dirty) return;
+  dirty = true;
+  dirtyBadge.hidden = false;
+}
+
+function clearDirty() {
+  dirty = false;
+  dirtyBadge.hidden = true;
+}
+
+window.addEventListener('beforeunload', event => {
+  if (!dirty) return;
+  event.preventDefault();
+  event.returnValue = '';
+});
+
 function setBanner(kind, title, items) {
-  banner.className = `banner show ${kind}`;
+  banner.className = `banner-box show ${kind}`;
   banner.replaceChildren(
     el('strong', { text: title }),
     items?.length ? el('ul', {}, items.map(item => el('li', { text: item }))) : null,
@@ -183,7 +340,7 @@ function setBanner(kind, title, items) {
 }
 
 function clearBanner() {
-  banner.className = 'banner';
+  banner.className = 'banner-box';
   banner.replaceChildren();
 }
 
@@ -192,7 +349,38 @@ function setStatus(kind, text) {
   statusText.textContent = text;
 }
 
-// 敏感字段留空表示「不改动」，返回 null 让服务端保留盘上的旧值
+function clearFieldError(input) {
+  input.classList.remove('bad');
+  input.setAttribute('aria-invalid', 'false');
+}
+
+function makeConfirmButton({ label, confirmLabel, class: className, onConfirm }) {
+  let armed = false;
+  let timer = null;
+  const button = el('button', {
+    type: 'button',
+    class: className,
+    text: label,
+    onclick: () => {
+      if (!armed) {
+        armed = true;
+        button.textContent = confirmLabel;
+        button.classList.add('confirming');
+        timer = setTimeout(() => {
+          armed = false;
+          button.textContent = label;
+          button.classList.remove('confirming');
+        }, 4000);
+        return;
+      }
+      clearTimeout(timer);
+      armed = false;
+      onConfirm();
+    },
+  });
+  return button;
+}
+
 function fieldPayload(field) {
   if (field.type !== 'secret') return field.value ?? '';
   if (field.value) return field.value;
@@ -218,117 +406,227 @@ function payload() {
   return { providers: view.providers.map(providerPayload), watch };
 }
 
-function overrideHint(field) {
-  return field.overriddenBy
-    ? el('div', { class: 'hint warn', text: `当前被环境变量 ${field.overriddenBy} 覆盖，保存到文件不会改变实际取值` })
-    : (field.help ? el('div', { class: 'hint', text: field.help }) : null);
+function overrideHint(field, hintId) {
+  if (field.overriddenBy) {
+    return el('div', {
+      id: hintId,
+      class: 'hint warn',
+      text: `当前被环境变量 ${field.overriddenBy} 覆盖，保存到文件不会改变实际取值`,
+    });
+  }
+  return field.help ? el('div', { id: hintId, class: 'hint', text: field.help }) : null;
 }
 
 function renderField(provider, field) {
   const path = `${provider.name}.${field.key}`;
+  const inputId = `field-${++idSeq}`;
+  const hintId = field.overriddenBy || field.help ? `${inputId}-hint` : null;
   let input;
 
   if (field.type === 'number') {
     input = el('input', {
-      type: 'number', min: '1', value: field.value ?? '',
-      oninput: event => { field.value = event.target.value; },
+      id: inputId,
+      type: 'number',
+      min: '1',
+      value: field.value ?? '',
+      'aria-invalid': 'false',
+      ...(hintId ? { 'aria-describedby': hintId } : {}),
+      oninput: event => { field.value = event.target.value; clearFieldError(input); markDirty(); },
     });
   } else if (field.type === 'secret') {
     input = el('input', {
-      type: 'password', class: 'mono', value: field.value ?? '', autocomplete: 'off', spellcheck: 'false',
+      id: inputId,
+      type: field._revealed ? 'text' : 'password',
+      class: 'mono',
+      value: field.value ?? '',
+      autocomplete: 'off',
+      spellcheck: 'false',
+      'aria-invalid': 'false',
+      ...(hintId ? { 'aria-describedby': hintId } : {}),
       placeholder: field.hasValue ? `${field.masked}（留空则不改动）` : (field.required ? '必填' : '未配置'),
-      oninput: event => { field.value = event.target.value; },
+      oninput: event => { field.value = event.target.value; clearFieldError(input); markDirty(); },
     });
   } else {
     input = el('input', {
-      type: 'text', class: 'mono', value: field.value ?? '',
-      oninput: event => { field.value = event.target.value; },
+      id: inputId,
+      type: 'text',
+      class: 'mono',
+      value: field.value ?? '',
+      'aria-invalid': 'false',
+      ...(hintId ? { 'aria-describedby': hintId } : {}),
+      oninput: event => { field.value = event.target.value; clearFieldError(input); markDirty(); },
     });
   }
   nodesByPath[path] = input;
 
   const buttons = [];
   if (field.type === 'secret' && field.hasValue) {
-    buttons.push(el('button', {
-      class: 'link',
-      text: '显示',
-      onclick: async event => {
-        const query = `provider=${encodeURIComponent(provider.originalName || provider.name)}&field=${encodeURIComponent(field.key)}`;
-        const result = await api(`/api/secret?${query}`);
-        if (!result.ok) { setStatus('err', result.data.error || '读取失败'); return; }
-        field.value = result.data.value;
+    const revealBtn = el('button', {
+      type: 'button',
+      class: 'button subtle sm',
+      text: field._revealed ? '隐藏' : '显示',
+      onclick: async () => {
+        if (field._revealed) {
+          field._revealed = false;
+          input.type = 'password';
+          revealBtn.textContent = '显示';
+          return;
+        }
+        if (!field.value) {
+          revealBtn.disabled = true;
+          const query = `provider=${encodeURIComponent(provider.originalName || provider.name)}&field=${encodeURIComponent(field.key)}`;
+          const result = await api(`/api/secret?${query}`);
+          revealBtn.disabled = false;
+          if (!result.ok) { setStatus('err', result.data.error || '读取失败'); return; }
+          field.value = result.data.value;
+          input.value = result.data.value;
+        }
+        field._revealed = true;
         input.type = 'text';
-        input.value = result.data.value;
-        event.target.remove();
+        revealBtn.textContent = '隐藏';
       },
-    }));
-    buttons.push(el('button', {
-      class: 'link danger',
-      text: '清除',
-      onclick: () => { field.value = ''; field.cleared = true; field.hasValue = false; render(); },
+    });
+    buttons.push(revealBtn);
+
+    buttons.push(makeConfirmButton({
+      label: '清除',
+      confirmLabel: '确认清除？',
+      class: 'button subtle sm danger',
+      onConfirm: () => {
+        field.value = '';
+        field.cleared = true;
+        field.hasValue = false;
+        field._revealed = false;
+        markDirty();
+        render();
+      },
     }));
   }
 
   return [
     el('div', { class: 'row' },
-      el('label', { text: field.unit ? `${field.label}（${field.unit}）` : field.label }),
+      el('label', { for: inputId, text: field.unit ? `${field.label}（${field.unit}）` : field.label }),
       el('div', { class: 'control' }, input, buttons),
     ),
-    overrideHint(field),
+    overrideHint(field, hintId),
   ];
 }
 
 function renderProvider(provider) {
-  const result = el('span', { class: 'result' });
+  const cardId = `card-${provider.name}`;
+  const savedResult = testResults.get(provider);
+  const result = el('span', {
+    class: `result${savedResult ? ` ${savedResult.kind}` : ''}`,
+    role: 'status',
+    'aria-live': 'polite',
+    text: savedResult?.text || '',
+  });
+  const statusBadge = el('span', {
+    class: `badge${provider.enabled ? ' good' : ''}`,
+    text: provider.enabled ? '已启用' : '已停用',
+  });
+
+  const expandBtn = el('button', {
+    type: 'button',
+    class: 'button subtle sm',
+    text: provider._expanded ? '收起' : '展开配置',
+    'aria-expanded': String(Boolean(provider._expanded)),
+    onclick: () => {
+      provider._expanded = !provider._expanded;
+      card.classList.toggle('expanded', provider._expanded);
+      expandBtn.textContent = provider._expanded ? '收起' : '展开配置';
+      expandBtn.setAttribute('aria-expanded', String(provider._expanded));
+      syncToggleAllLabel();
+    },
+  });
 
   const toggle = el('input', {
     type: 'checkbox',
     ...(provider.enabled ? { checked: true } : {}),
-    onchange: event => { provider.enabled = event.target.checked; card.className = provider.enabled ? 'card' : 'card off'; },
+    onchange: event => {
+      provider.enabled = event.target.checked;
+      statusBadge.className = `badge${provider.enabled ? ' good' : ''}`;
+      statusBadge.textContent = provider.enabled ? '已启用' : '已停用';
+      if (provider.enabled && !provider._expanded) {
+        provider._expanded = true;
+        card.classList.add('expanded');
+        expandBtn.textContent = '收起';
+        expandBtn.setAttribute('aria-expanded', 'true');
+      }
+      markDirty();
+      renderToc();
+      syncToggleAllLabel();
+    },
   });
 
-  const title = provider.builtin
-    ? [el('h2', { text: provider.typeName }), el('span', { class: 'name', text: provider.name })]
-    : [el('h2', { text: provider.typeName }), el('span', { class: 'name', text: '实例' })];
+  const titleGroup = el('div', { class: 'card-title-group' },
+    el('h2', { text: provider.label || provider.typeName }),
+    el('span', { class: 'name', text: provider.builtin ? provider.name : `${provider.typeName} · ${provider.name}` }),
+    statusBadge,
+  );
+
+  const deleteBtn = provider.builtin ? null : makeConfirmButton({
+    label: '删除',
+    confirmLabel: '确认删除？',
+    class: 'button subtle sm danger',
+    onConfirm: () => {
+      view.providers = view.providers.filter(item => item !== provider);
+      markDirty();
+      render();
+    },
+  });
 
   const head = el('div', { class: 'card-head' },
-    title,
+    titleGroup,
     el('span', { class: 'spacer' }),
-    result,
-    el('label', { class: 'switch' }, toggle, '启用'),
-    provider.builtin ? null : el('button', {
-      class: 'link danger', text: '删除',
-      onclick: () => {
-        view.providers = view.providers.filter(item => item !== provider);
-        render();
-      },
-    }),
+    el('div', { class: 'head-actions' },
+      el('label', { class: 'switch' }, toggle, '启用'),
+      expandBtn,
+      deleteBtn,
+    ),
   );
 
   const rows = [];
   if (!provider.builtin) {
+    const nameInputId = `field-${++idSeq}`;
+    const nameHintId = `${nameInputId}-hint`;
+    const nameInput = el('input', {
+      id: nameInputId,
+      type: 'text',
+      class: 'mono',
+      value: provider.name,
+      'aria-invalid': 'false',
+      'aria-describedby': nameHintId,
+      oninput: event => { provider.name = event.target.value.trim(); clearFieldError(nameInput); markDirty(); },
+    });
+    nodesByPath[provider.name] = nameInput;
     rows.push(el('div', { class: 'row' },
-      el('label', { text: '实例名' }),
-      el('div', { class: 'control' }, el('input', {
-        type: 'text', class: 'mono', value: provider.name,
-        oninput: event => { provider.name = event.target.value.trim(); },
-      })),
+      el('label', { for: nameInputId, text: '实例名' }),
+      el('div', { class: 'control' }, nameInput),
     ));
-    rows.push(el('div', { class: 'hint', text: 'config.yaml 里的键名，也是 -p 的参数，只能用字母数字和 - _' }));
+    rows.push(el('div', { id: nameHintId, class: 'hint', text: 'config.yaml 里的键名，也是 -p 的参数，只能用字母数字和 - _' }));
   }
 
+  const labelInputId = `field-${++idSeq}`;
+  const labelInput = el('input', {
+    id: labelInputId,
+    type: 'text',
+    value: provider.label,
+    placeholder: provider.typeName,
+    'aria-invalid': 'false',
+    oninput: event => { provider.label = event.target.value; clearFieldError(labelInput); markDirty(); },
+  });
+  nodesByPath[`${provider.name}.label`] = labelInput;
   rows.push(el('div', { class: 'row' },
-    el('label', { text: '显示名' }),
-    el('div', { class: 'control' }, el('input', {
-      type: 'text', value: provider.label,
-      placeholder: provider.typeName,
-      oninput: event => { provider.label = event.target.value; },
-    })),
+    el('label', { for: labelInputId, text: '显示名' }),
+    el('div', { class: 'control' }, labelInput),
   ));
 
   for (const field of provider.fields) rows.push(renderField(provider, field));
 
   const testButton = el('button', {
+    type: 'button',
+    class: 'button sm',
     text: '测试连接',
     onclick: async () => {
       testButton.disabled = true;
@@ -340,6 +638,7 @@ function renderProvider(provider) {
       if (!response.ok || data.ok === false) {
         result.className = 'result err';
         result.textContent = `✗ ${data.error || '请求失败'}`;
+        testResults.set(provider, { kind: 'err', text: result.textContent });
         return;
       }
       const line = (data.lines || [])[0];
@@ -348,89 +647,178 @@ function renderProvider(provider) {
         : (data.meta || '正常');
       result.className = 'result ok';
       result.textContent = `✓ ${summary}`;
+      testResults.set(provider, { kind: 'ok', text: result.textContent });
     },
   });
-  rows.push(el('div', { class: 'row' }, el('label', {}), el('div', { class: 'control' }, testButton)));
+  rows.push(el('div', { class: 'test-row' }, testButton, result));
 
-  const card = el('section', { class: provider.enabled ? 'card' : 'card off' },
+  const card = el('section', { id: cardId, class: `card${provider._expanded ? ' expanded' : ''}` },
     head,
-    el('div', { class: 'body' }, rows),
+    el('div', { class: 'card-body' }, rows),
   );
   return card;
 }
 
 function renderAddBar() {
-  const select = el('select', {}, view.types.map(item => el('option', { value: item.type, text: item.name })));
+  const select = el('select', {
+    'aria-label': '选择要添加的渠道类型',
+  }, view.types.map(item => el('option', { value: item.type, text: item.name })));
+
   return el('div', { class: 'addbar' },
     select,
     el('button', {
+      type: 'button',
+      class: 'button sm',
       text: '+ 添加账号实例',
       onclick: () => {
         const type = select.value;
         const template = view.providers.find(item => item.name === type);
         let suffix = 2;
         while (view.providers.some(item => item.name === `${type}-${suffix}`)) suffix++;
-        view.providers.push({
+        const nextProvider = {
           name: `${type}-${suffix}`,
           originalName: null,
           type,
           builtin: false,
           typeName: template.typeName,
           enabled: true,
+          _expanded: true,
           label: '',
-          // 额外实例只读 config.yaml，不受环境变量影响，所以清掉覆盖标记
           fields: template.fields.map(field => ({
-            ...field, value: '', masked: '', hasValue: false, cleared: false, envVar: null, overriddenBy: null,
+            ...field, value: '', masked: '', hasValue: false, cleared: false, _revealed: false, envVar: null, overriddenBy: null,
           })),
-        });
+        };
+        view.providers.push(nextProvider);
+        markDirty();
         render();
+        const target = document.getElementById(`card-${nextProvider.name}`);
+        target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       },
     }),
-    el('span', { class: 'hint', text: '同一个 provider 配多个账号' }),
+    el('span', { class: 'inline-hint', text: '同一个 provider 可配置多个账号实例' }),
   );
 }
 
 function renderWatch() {
   const rows = view.watch.flatMap(field => {
+    const inputId = `field-${++idSeq}`;
+    const hintId = field.overriddenBy || field.help ? `${inputId}-hint` : null;
     const input = el('input', {
-      type: 'number', min: String(field.min), value: field.value,
-      oninput: event => { field.value = event.target.value; },
+      id: inputId,
+      type: 'number',
+      min: String(field.min),
+      value: field.value,
+      'aria-invalid': 'false',
+      ...(hintId ? { 'aria-describedby': hintId } : {}),
+      oninput: event => { field.value = event.target.value; clearFieldError(input); markDirty(); },
     });
     nodesByPath[`watch.${field.key}`] = input;
 
     return [
       el('div', { class: 'row' },
-        el('label', { text: field.label }),
+        el('label', { for: inputId, text: field.label }),
         el('div', { class: 'control' },
           input,
-          el('span', { class: 'hint', text: `${field.unit}，最小 ${field.min}` }),
+          el('span', { class: 'inline-hint', text: `${field.unit}（最小 ${field.min}）` }),
         ),
       ),
-      overrideHint(field),
+      overrideHint(field, hintId),
     ];
   });
 
-  return el('section', { class: 'card' },
-    el('div', { class: 'card-head' }, el('h2', { text: '刷新间隔' }), el('span', { class: 'name', text: 'watch' })),
-    el('div', { class: 'body' }, rows),
+  return el('section', { id: 'card-watch', class: 'card expanded' },
+    el('div', { class: 'card-head' },
+      el('div', { class: 'card-title-group' },
+        el('h2', { text: '刷新间隔' }),
+        el('span', { class: 'name', text: 'watch' }),
+      ),
+    ),
+    el('div', { class: 'card-body' }, rows),
   );
+}
+
+function renderToc() {
+  if (!view) return;
+  toc.replaceChildren(
+    ...view.providers.map(provider => el('button', {
+      type: 'button',
+      class: `toc-chip${provider.enabled ? ' on' : ''}`,
+      onclick: () => {
+        if (!provider._expanded) {
+          provider._expanded = true;
+          const card = document.getElementById(`card-${provider.name}`);
+          if (card) {
+            card.classList.add('expanded');
+            const btn = card.querySelector('[aria-expanded]');
+            if (btn) { btn.textContent = '收起'; btn.setAttribute('aria-expanded', 'true'); }
+          }
+          syncToggleAllLabel();
+        }
+        document.getElementById(`card-${provider.name}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      },
+    }, el('span', { class: 'toc-dot', 'aria-hidden': 'true' }), provider.label || provider.typeName)),
+    el('button', {
+      type: 'button',
+      class: 'toc-chip',
+      onclick: () => document.getElementById('card-watch')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    }, '刷新间隔'),
+  );
+}
+
+function syncToggleAllLabel() {
+  if (!view) return;
+  const allExpanded = view.providers.every(item => item._expanded);
+  toggleAllBtn.textContent = allExpanded ? '收起未启用渠道' : '展开全部渠道';
 }
 
 function render() {
   nodesByPath = {};
+  idSeq = 0;
   app.replaceChildren(
     ...view.providers.map(renderProvider),
     renderAddBar(),
     renderWatch(),
   );
+  renderToc();
+  syncToggleAllLabel();
+}
+
+function clearAllErrors() {
+  for (const node of Object.values(nodesByPath)) {
+    node.classList.remove('bad');
+    node.setAttribute('aria-invalid', 'false');
+  }
 }
 
 function markErrors(errors) {
+  clearAllErrors();
+  let firstInvalid = null;
   for (const error of errors) {
+    const providerName = error.path?.split('.')[0];
+    const matchedProvider = view?.providers?.find(item => item.name === providerName);
+    if (matchedProvider && !matchedProvider._expanded) {
+      matchedProvider._expanded = true;
+      const card = document.getElementById(`card-${matchedProvider.name}`);
+      if (card) {
+        card.classList.add('expanded');
+        const btn = card.querySelector('[aria-expanded]');
+        if (btn) { btn.textContent = '收起'; btn.setAttribute('aria-expanded', 'true'); }
+      }
+    }
     const node = nodesByPath[error.path];
-    if (node) node.classList.add('bad');
+    if (node) {
+      node.classList.add('bad');
+      node.setAttribute('aria-invalid', 'true');
+      if (!firstInvalid) firstInvalid = node;
+    }
   }
-  setBanner('err', '保存失败，请先修正：', errors.map(error => error.message));
+  setBanner('err', `保存失败（共 ${errors.length} 项需修正）：`, errors.map(error => error.message));
+  if (firstInvalid) {
+    firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    firstInvalid.focus();
+  } else {
+    banner.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
 async function load() {
@@ -442,12 +830,26 @@ async function load() {
   view = response.data;
   for (const provider of view.providers) {
     provider.originalName = provider.name;
-    for (const field of provider.fields) field.cleared = false;
+    provider._expanded = provider.enabled;
+    for (const field of provider.fields) {
+      field.cleared = false;
+      field._revealed = false;
+    }
   }
   document.getElementById('config-path').textContent = view.configPath;
+  clearDirty();
   clearBanner();
   render();
 }
+
+toggleAllBtn.addEventListener('click', () => {
+  if (!view) return;
+  const allExpanded = view.providers.every(item => item._expanded);
+  for (const provider of view.providers) {
+    provider._expanded = allExpanded ? provider.enabled : true;
+  }
+  render();
+});
 
 document.getElementById('save').addEventListener('click', async event => {
   event.target.disabled = true;
@@ -456,20 +858,15 @@ document.getElementById('save').addEventListener('click', async event => {
   event.target.disabled = false;
 
   if (!response.ok) {
-    setStatus('err', '未保存');
-    markErrors(response.data.errors || [{ path: '', message: response.data.error || '未知错误' }]);
+    const errors = response.data.errors || [{ path: '', message: response.data.error || '未知错误' }];
+    setStatus('err', `保存失败（${errors.length} 项错误，已定位）`);
+    markErrors(errors);
     return;
   }
   await load();
-  const backup = response.data.backupPath ? `（旧文件备份为 ${response.data.backupPath}）` : '';
-  setStatus('ok', '已保存，正在运行的 watch 会自动重载');
+  const backup = response.data.backupPath ? `（旧文件已备份至 ${response.data.backupPath}）` : '';
+  setStatus('ok', '已保存，运行中的 watch 会自动重载');
   setBanner('ok', `已写入 ${response.data.configPath}${backup}`, []);
-});
-
-document.getElementById('config-theme-toggle').addEventListener('click', () => {
-  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  document.documentElement.dataset.theme = next;
-  try { localStorage.setItem('llm-usage-theme', next); } catch {}
 });
 
 load();

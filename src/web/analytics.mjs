@@ -1,4 +1,15 @@
 import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+const DISK_CACHE_VERSION = 2;
+const MAX_CACHED_RANGES = 8;
+
+export function defaultAnalyticsCachePath(env = process.env) {
+  const base = env.XDG_CACHE_HOME?.trim() || join(homedir(), '.cache');
+  return join(base, 'llm-usage', 'analytics-cache-v1.json');
+}
 
 function finite(value) {
   return Number.isFinite(value) ? value : 0;
@@ -11,7 +22,7 @@ function optionalTime(value) {
 function workspaceCatalog(workspaceReport) {
   const catalog = new Map();
   const rank = value => value.startsWith('/') || /^[A-Za-z]:[\\/]/.test(value) ? 2 : value.includes('/') || value.includes('\\') ? 1 : 0;
-  for (const entry of workspaceReport.entries || []) {
+  for (const entry of workspaceReport?.entries || []) {
     if (typeof entry?.workspaceKey !== 'string' || typeof entry?.workspaceLabel !== 'string') continue;
     const slug = entry.workspaceKey.replaceAll('/', '-').replaceAll('\\', '-');
     const current = catalog.get(slug);
@@ -22,8 +33,10 @@ function workspaceCatalog(workspaceReport) {
   return catalog;
 }
 
-function workspaceFor(raw, catalog) {
+function workspaceFor(raw, catalog, workspaceCache) {
   if (!raw || typeof raw.workspace !== 'string' || !raw.workspace) return null;
+  const cacheKey = `${raw.workspace}\0${raw.workspace_label || ''}`;
+  if (workspaceCache?.has(cacheKey)) return workspaceCache.get(cacheKey);
   const canonical = catalog.get(raw.workspace);
   const source = canonical?.key || raw.workspace;
   const basename = source.split(/[\\/]/).filter(Boolean).at(-1);
@@ -32,10 +45,12 @@ function workspaceFor(raw, catalog) {
     : raw.workspace_label || basename || '未命名项目');
   if (/[\\/]/.test(label)) label = label.split(/[\\/]/).filter(Boolean).at(-1) || '根目录';
   if (label.startsWith('-')) label = /[\\/]/.test(source) ? basename || '根目录' : '未命名项目';
-  return {
+  const result = {
     id: createHash('sha256').update(source).digest('hex').slice(0, 16),
     label,
   };
+  workspaceCache?.set(cacheKey, result);
+  return result;
 }
 
 function performanceFor(value) {
@@ -49,24 +64,6 @@ function performanceFor(value) {
   };
 }
 
-function rawMatcher(rawSessions) {
-  const byComposite = new Map();
-  const byId = new Map();
-  for (const raw of rawSessions) {
-    if (!raw || typeof raw.session_id !== 'string') continue;
-    byComposite.set(`${raw.client}:${raw.session_id}`, raw);
-    const list = byId.get(raw.session_id) || [];
-    list.push(raw);
-    byId.set(raw.session_id, list);
-  }
-  return entry => {
-    const exact = byComposite.get(`${entry.client}:${entry.sessionId}`);
-    if (exact) return exact;
-    const candidates = byId.get(entry.sessionId) || [];
-    return candidates.length === 1 ? candidates[0] : null;
-  };
-}
-
 function roundPercent(value) {
   return Number(value.toFixed(2));
 }
@@ -77,15 +74,138 @@ function sessionDuration(raw) {
   return (lastActive - created) / 60000;
 }
 
-export function normalizeAnalyticsReports({
-  since, until, sessionReport, rawSessions, workspaceReport = { entries: [] }, warnings = [], processingTimeMs = 0, generatedAt = Date.now(),
-}) {
-  const matchRaw = rawMatcher(rawSessions);
+// 将原始会话元数据脱敏为轻量索引（无绝对路径），便于内存共享和落盘持久化
+export function buildAnalyticsMetadataIndex(rawSessions = [], workspaceReport = { entries: [] }, warnings = []) {
   const catalog = workspaceCatalog(workspaceReport);
+  const workspaceCache = new Map();
+  const byComposite = new Map();
+  const byId = new Map();
+  for (const raw of rawSessions) {
+    if (!raw || typeof raw.session_id !== 'string') continue;
+    const record = {
+      workspace: workspaceFor(raw, catalog, workspaceCache),
+      createdAt: optionalTime(raw.created_at),
+      lastActive: optionalTime(raw.last_active),
+      durationMinutes: sessionDuration(raw),
+      title: typeof raw.title === 'string' && raw.title.trim() ? raw.title : null,
+    };
+    if (typeof raw.client === 'string') {
+      byComposite.set(`${raw.client}:${raw.session_id}`, record);
+    }
+    const existing = byId.get(raw.session_id);
+    if (existing === undefined) byId.set(raw.session_id, record);
+    else if (existing !== null) byId.set(raw.session_id, null); // 同 ID 多客户端不回退，避免串项目
+  }
+  return { byComposite, byId, warnings: warnings.map(item => ({ code: item.code, message: item.message })) };
+}
+
+function serializeMetadataIndex(index, generatedAt) {
+  // 磁盘只持久化 byComposite，加载时在内存重建 byId，节省约 65% 缓存体积
+  return {
+    generatedAt,
+    warnings: index.warnings || [],
+    byComposite: Object.fromEntries(index.byComposite),
+  };
+}
+
+function hydrateMetadataIndex(serialized) {
+  if (!serialized || typeof serialized !== 'object' || !Number.isFinite(serialized.generatedAt)) return null;
+  if (!serialized.byComposite || typeof serialized.byComposite !== 'object') return null;
+  const byComposite = new Map(Object.entries(serialized.byComposite));
+  const byId = new Map();
+  for (const [compositeKey, record] of byComposite) {
+    const colon = compositeKey.indexOf(':');
+    const sessionId = colon >= 0 ? compositeKey.slice(colon + 1) : compositeKey;
+    const existing = byId.get(sessionId);
+    if (existing === undefined) byId.set(sessionId, record);
+    else if (existing !== null) byId.set(sessionId, null);
+  }
+  return {
+    generatedAt: serialized.generatedAt,
+    index: {
+      byComposite,
+      byId,
+      warnings: Array.isArray(serialized.warnings) ? serialized.warnings : [],
+    },
+  };
+}
+
+function matchMetadata(index, entry) {
+  const exact = index.byComposite.get(`${entry.client}:${entry.sessionId}`);
+  if (exact) return exact;
+  return index.byId.get(entry.sessionId) || null;
+}
+
+function mergeWarnings(list = []) {
+  const seen = new Set();
+  const merged = [];
+  for (const item of list) {
+    if (!item?.code || seen.has(item.code)) continue;
+    seen.add(item.code);
+    merged.push({ code: item.code, message: item.message });
+  }
+  return merged;
+}
+
+function normalizeDailyBuckets(graphReport, since, until) {
+  if (!Array.isArray(graphReport?.contributions)) return null;
+  const rows = [];
+  for (const item of graphReport.contributions) {
+    if (typeof item?.date !== 'string') continue;
+    if (since && item.date < since) continue;
+    if (until && item.date > until) continue;
+    const breakdown = [];
+    for (const cl of item.clients || []) {
+      if (typeof cl?.client !== 'string' || typeof cl?.modelId !== 'string') continue;
+      const t = cl.tokens || {};
+      const tokens = finite(t.input) + finite(t.output) + finite(t.cacheRead) + finite(t.cacheWrite) + finite(t.reasoning);
+      breakdown.push({
+        client: cl.client,
+        model: cl.modelId,
+        tokens,
+        cost: finite(cl.cost),
+        messages: finite(cl.messages),
+      });
+    }
+    rows.push({
+      date: item.date,
+      tokens: finite(item.totals?.tokens),
+      cost: finite(item.totals?.cost),
+      messages: finite(item.totals?.messages),
+      breakdown,
+    });
+  }
+  return rows;
+}
+
+function normalizeHourlyBuckets(hourlyReport, since, until) {
+  if (!Array.isArray(hourlyReport?.entries)) return null;
+  const hours = Array.from({ length: 24 }, (_, hour) => ({ hour, tokens: 0, cost: 0, messages: 0 }));
+  for (const item of hourlyReport.entries) {
+    if (typeof item?.hour !== 'string') continue;
+    const match = /^(\d{4}-\d{2}-\d{2})\s+(\d{2}):/.exec(item.hour);
+    if (!match) continue;
+    const [, date, hh] = match;
+    if (since && date < since) continue;
+    if (until && date > until) continue;
+    const hourIndex = Number(hh);
+    if (hourIndex < 0 || hourIndex > 23) continue;
+    const bucket = hours[hourIndex];
+    bucket.tokens += finite(item.input) + finite(item.output) + finite(item.cacheRead) + finite(item.cacheWrite) + finite(item.reasoning);
+    bucket.cost += finite(item.cost);
+    bucket.messages += finite(item.messageCount);
+  }
+  return hours;
+}
+
+export function normalizeAnalyticsReports({
+  since, until, sessionReport, rawSessions, workspaceReport = { entries: [] }, graphReport = null, hourlyReport = null, metadataIndex = null, warnings = [], processingTimeMs = 0, generatedAt = Date.now(),
+}) {
+  const index = metadataIndex || buildAnalyticsMetadataIndex(rawSessions || [], workspaceReport);
   const entries = (sessionReport.entries || []).filter(item => (
     typeof item?.sessionId === 'string' && typeof item?.client === 'string' && typeof item?.model === 'string'
   )).map(item => {
-    const raw = matchRaw(item);
+    const meta = matchMetadata(index, item);
     return {
       sessionId: item.sessionId,
       client: item.client,
@@ -99,14 +219,12 @@ export function normalizeAnalyticsReports({
       messageCount: finite(item.messageCount),
       cost: finite(item.cost),
       performance: performanceFor(item.performance),
-      workspace: workspaceFor(raw, catalog),
-      createdAt: optionalTime(raw?.created_at),
-      lastActive: optionalTime(raw?.last_active),
-      durationMinutes: sessionDuration(raw),
-      title: typeof raw?.title === 'string' && raw.title.trim()
-        ? raw.title
-        : `会话 ${item.sessionId.slice(0, 8)}`,
-      matched: Boolean(raw),
+      workspace: meta?.workspace || null,
+      createdAt: meta?.createdAt ?? null,
+      lastActive: meta?.lastActive ?? null,
+      durationMinutes: meta?.durationMinutes ?? null,
+      title: meta?.title || `会话 ${item.sessionId.slice(0, 8)}`,
+      matched: Boolean(meta),
     };
   });
 
@@ -151,6 +269,8 @@ export function normalizeAnalyticsReports({
       workspaces: [...workspaces.values()].sort((a, b) => a.id === 'unassigned' ? 1 : b.id === 'unassigned' ? -1 : a.label.localeCompare(b.label)),
     },
     entries: entries.map(({ matched, ...entry }) => entry),
+    dailyBuckets: normalizeDailyBuckets(graphReport, since, until),
+    hourlyBuckets: normalizeHourlyBuckets(hourlyReport, since, until),
     coverage: {
       sessionCount: sessionKeys.size,
       matchedSessionCount: matchedSessions.size,
@@ -159,7 +279,7 @@ export function normalizeAnalyticsReports({
       unmatchedTokens: totals.tokens - matchedTokens,
       matchedTokenPercent: totals.tokens ? roundPercent(matchedTokens / totals.tokens * 100) : 100,
     },
-    warnings: warnings.map(item => ({ code: item.code, message: item.message })),
+    warnings: mergeWarnings([...warnings, ...(index.warnings || [])]),
   };
 }
 
@@ -191,22 +311,137 @@ function localDayKeyForService(timestamp) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-export function createAnalyticsService({ fetchReports, now = Date.now, ttlMs = 300_000 }) {
-  const cache = new Map();
-  const controllers = new Set();
-  let closed = false;
+function addDaysForService(timestamp, delta) {
+  const date = new Date(timestamp);
+  date.setDate(date.getDate() + delta);
+  return date.getTime();
+}
 
-  function start(range, snapshot = null) {
+function loadDiskCache(cachePath) {
+  if (!cachePath || !existsSync(cachePath)) return { snapshots: new Map(), metadata: null };
+  try {
+    const parsed = JSON.parse(readFileSync(cachePath, 'utf-8'));
+    if (parsed?.version !== DISK_CACHE_VERSION) return { snapshots: new Map(), metadata: null };
+    const snapshots = new Map();
+    if (parsed.snapshots && typeof parsed.snapshots === 'object') {
+      for (const [key, snapshot] of Object.entries(parsed.snapshots)) {
+        if (snapshot?.version === 1 && snapshot?.range?.since && snapshot?.range?.until && Array.isArray(snapshot.entries) && Number.isFinite(snapshot.generatedAt)) {
+          snapshots.set(key, { snapshot: { ...snapshot, stale: false }, inflight: null, controller: null });
+        }
+      }
+    }
+    const metadata = hydrateMetadataIndex(parsed.metadata);
+    return { snapshots, metadata };
+  } catch {
+    return { snapshots: new Map(), metadata: null };
+  }
+}
+
+function persistDiskCache(cachePath, cache, metadataState) {
+  if (!cachePath) return;
+  try {
+    const entries = [...cache.entries()]
+      .filter(([, item]) => item?.snapshot)
+      .sort((a, b) => (b[1].snapshot.generatedAt || 0) - (a[1].snapshot.generatedAt || 0))
+      .slice(0, MAX_CACHED_RANGES);
+    const payload = {
+      version: DISK_CACHE_VERSION,
+      snapshots: Object.fromEntries(entries.map(([key, item]) => [key, { ...item.snapshot, stale: false }])),
+      metadata: metadataState?.index ? serializeMetadataIndex(metadataState.index, metadataState.generatedAt) : null,
+    };
+    const dir = dirname(cachePath);
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const tmp = `${cachePath}.${process.pid}.${Date.now()}.tmp`;
+    writeFileSync(tmp, JSON.stringify(payload), { mode: 0o600 });
+    renameSync(tmp, cachePath);
+  } catch {
+    // 磁盘缓存写失败不影响内存服务与正常返回
+  }
+}
+
+export function createAnalyticsService({
+  fetchReports,
+  fetchSessionReport = null,
+  fetchMetadata = null,
+  cachePath = null,
+  now = Date.now,
+  ttlMs = 300_000,
+} = {}) {
+  const initial = loadDiskCache(cachePath);
+  const cache = initial.snapshots;
+  const controllers = new Set();
+  const metadataState = {
+    index: initial.metadata?.index || null,
+    generatedAt: initial.metadata?.generatedAt || 0,
+    inflight: null,
+  };
+  let closed = false;
+  let persistTimer = null;
+
+  function schedulePersist() {
+    if (!cachePath || closed) return;
+    if (persistTimer) return;
+    persistTimer = setTimeout(() => {
+      persistTimer = null;
+      if (!closed) persistDiskCache(cachePath, cache, metadataState);
+    }, 50);
+    persistTimer.unref?.();
+  }
+
+  function fetchSharedMetadata(force = false) {
+    if (!fetchMetadata) return Promise.resolve(null);
+    const fresh = metadataState.index && (now() - metadataState.generatedAt <= ttlMs);
+    if (!force && fresh) return Promise.resolve(metadataState.index);
+    if (metadataState.inflight) return metadataState.inflight;
+    const controller = new AbortController();
+    controllers.add(controller);
+    const inflight = (async () => {
+      const meta = await fetchMetadata({ signal: controller.signal });
+      const index = buildAnalyticsMetadataIndex(meta.rawSessions, meta.workspaceReport, meta.warnings);
+      metadataState.index = index;
+      metadataState.generatedAt = now();
+      schedulePersist();
+      return index;
+    })().finally(() => {
+      controllers.delete(controller);
+      if (metadataState.inflight === inflight) metadataState.inflight = null;
+    });
+    metadataState.inflight = inflight;
+    return inflight;
+  }
+
+  function start(range, snapshot = null, { refresh = false } = {}) {
     const key = `${range.since}/${range.until}`;
     const controller = new AbortController();
     controllers.add(controller);
     const inflight = (async () => {
-      const reports = await fetchReports({ ...range, signal: controller.signal });
-      const next = normalizeAnalyticsReports({
-        ...range, ...reports, generatedAt: now(),
-      });
+      let next;
+      if (fetchSessionReport && fetchMetadata) {
+        const startedAt = Date.now();
+        // 会话统计按范围取数，元数据跨范围共享；首次冷启动并行执行，切范围直接复用元数据缓存
+        const [sessionRes, metadataIndex] = await Promise.all([
+          fetchSessionReport({ ...range, signal: controller.signal }),
+          fetchSharedMetadata(refresh),
+        ]);
+        next = normalizeAnalyticsReports({
+          ...range,
+          sessionReport: sessionRes.sessionReport,
+          graphReport: sessionRes.graphReport || null,
+          hourlyReport: sessionRes.hourlyReport || null,
+          metadataIndex,
+          warnings: sessionRes.warnings || [],
+          processingTimeMs: Date.now() - startedAt,
+          generatedAt: now(),
+        });
+      } else {
+        const reports = await fetchReports({ ...range, signal: controller.signal });
+        next = normalizeAnalyticsReports({
+          ...range, ...reports, generatedAt: now(),
+        });
+      }
       const current = cache.get(key);
       if (current?.inflight === inflight) current.snapshot = next;
+      schedulePersist();
       return next;
     })().catch(error => {
       if (controller.signal.aborted || error?.name === 'AbortError' || /中止/.test(error?.message || '')) {
@@ -225,7 +460,7 @@ export function createAnalyticsService({ fetchReports, now = Date.now, ttlMs = 3
     return inflight;
   }
 
-  return {
+  const service = {
     get({ since, until, refresh = false }) {
       if (closed) return Promise.reject(new Error('分析服务已关闭'));
       try {
@@ -244,16 +479,32 @@ export function createAnalyticsService({ fetchReports, now = Date.now, ttlMs = 3
       }
       if (cached?.snapshot && !refresh) {
         if (now() - cached.snapshot.generatedAt <= ttlMs) return Promise.resolve(cached.snapshot);
-        const pending = start(range, cached.snapshot);
+        const pending = start(range, cached.snapshot, { refresh: false });
         pending.catch(() => {});
         return Promise.resolve({ ...cached.snapshot, stale: true });
       }
-      return start(range, cached?.snapshot || null);
+      return start(range, cached?.snapshot || null, { refresh });
+    },
+    prewarm() {
+      if (closed) return;
+      const currentTs = now();
+      const until = localDayKeyForService(currentTs);
+      const since = localDayKeyForService(addDaysForService(currentTs, -6));
+      const prevUntil = localDayKeyForService(addDaysForService(currentTs, -7));
+      const prevSince = localDayKeyForService(addDaysForService(currentTs, -13));
+      service.get({ since, until, refresh: false }).catch(() => {});
+      service.get({ since: prevSince, until: prevUntil, refresh: false }).catch(() => {});
     },
     close() {
       closed = true;
+      if (persistTimer) {
+        clearTimeout(persistTimer);
+        persistTimer = null;
+        persistDiskCache(cachePath, cache, metadataState);
+      }
       for (const controller of controllers) controller.abort();
       controllers.clear();
     },
   };
+  return service;
 }

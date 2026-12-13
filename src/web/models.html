@@ -1,0 +1,903 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>llm-usage 模型目录</title>
+<script data-theme-init>try{const t=localStorage.getItem('llm-usage-theme');if(t==='dark'||t==='light'){document.documentElement.dataset.theme=t;document.querySelector('meta[name="color-scheme"]').content=t;}}catch{}</script>
+<link rel="stylesheet" href="/ui.css">
+<style>
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.toolbar select { min-width: 170px; }
+.toolbar input { flex: 1 1 220px; min-width: 180px; }
+
+.provider-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.provider-chip {
+  border: 1px solid transparent;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.provider-chip:hover { border-color: var(--line); color: var(--ink); }
+.provider-chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.provider-chip.good { background: var(--good-soft); color: var(--good); }
+.provider-chip.good.active { border-color: var(--good); }
+.provider-chip.err { background: var(--danger-soft); color: var(--danger); }
+
+.panel + .panel { margin-top: 16px; }
+.panel-desc {
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.probe-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--surface-2);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.probe-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.probe-bar strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+.check-col { width: 38px; text-align: center; }
+.check-col input[type=checkbox] { width: 15px; height: 15px; margin: 0; vertical-align: middle; cursor: pointer; }
+
+.model-cell { max-width: 400px; }
+.model-id-text {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.model-alias {
+  display: block;
+  color: var(--ink-3);
+  font-size: 12px;
+  margin-top: 2px;
+}
+.chips {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.probe-cell {
+  min-width: 140px;
+}
+.probe-error-detail {
+  display: block;
+  margin-top: 4px;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--danger);
+  font-size: 12px;
+}
+.action-group {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  white-space: nowrap;
+}
+.copy-btn, .probe-btn {
+  min-height: 28px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+.observed-filter {
+  min-height: 32px;
+  min-width: 144px;
+}
+
+@media (max-width: 760px) {
+  .toolbar select, .toolbar input { width: 100%; flex: 1 0 100%; }
+  .observed-filter { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .copy-btn, .probe-btn { transition: none; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/" data-brand-link>
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5M4 19h16M8 14l3-4 3 3 5-7"/></svg>
+      </span>
+      <span>llm-usage</span>
+    </a>
+    <nav class="topnav" aria-label="主导航">
+      <a class="nav-link" href="/" id="home-link">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M7 15l4-5 3 3 5-7"/></svg>
+        <span>资源分析</span>
+      </a>
+      <a class="nav-link active" href="/models" id="models-link" aria-current="page">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h6"/></svg>
+        <span>模型目录</span>
+      </a>
+      <a class="nav-link" href="/config" id="config-link">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10m4 0h2M4 17h3m4 0h9M14 4v6M7 14v6"/></svg>
+        <span>资源配置</span>
+      </a>
+    </nav>
+    <div class="top-actions">
+      <button type="button" class="icon-button theme-toggle" id="theme-toggle" aria-label="切换明暗主题">
+        <svg class="icon icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+        <svg class="icon icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="main">
+  <section class="page-heading">
+    <div>
+      <h1>模型目录</h1>
+      <p class="page-subtitle">已启用渠道实时模型（同渠道多账号自动去重）与连通性探测 · <span id="snapshot-time">加载中</span></p>
+    </div>
+    <div class="heading-actions">
+      <button type="button" class="button primary" id="models-refresh">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 8a7 7 0 0 1 12-2l2 6M18 16A7 7 0 0 1 6 18l-2-6"/></svg>
+        <span>刷新目录</span>
+      </button>
+    </div>
+  </section>
+
+  <section class="toolbar" aria-label="模型筛选">
+    <select class="select" id="filter-provider" aria-label="筛选配置渠道">
+      <option value="all">全部已启用渠道</option>
+    </select>
+    <input class="input" id="model-search" type="search" placeholder="搜索模型 ID 或名称（按 / 聚焦）" aria-label="搜索模型 ID 或名称">
+    <span id="models-loading" class="panel-meta" role="status" aria-live="polite" hidden>正在查询…</span>
+  </section>
+
+  <div class="banner error" id="models-error" role="alert" hidden>
+    <span id="models-error-text"></span>
+    <button type="button" class="button sm" id="models-error-retry">重试</button>
+  </div>
+
+  <section class="panel" aria-labelledby="realtime-heading">
+    <div class="panel-head">
+      <h2 class="panel-title" id="realtime-heading">实时可用模型</h2>
+      <span class="badge accent">API 实时拉取</span>
+      <span class="panel-meta" id="realtime-count">—</span>
+      <div class="panel-tools">
+        <fieldset class="segmented" id="probe-status-filter" aria-label="按连通状态筛选" hidden>
+          <button type="button" data-probe-filter="all" class="active" aria-pressed="true">全部</button>
+          <button type="button" data-probe-filter="ok" aria-pressed="false">仅可用</button>
+          <button type="button" data-probe-filter="error" aria-pressed="false">仅异常</button>
+        </fieldset>
+        <button type="button" class="button sm" id="models-probe-batch" disabled>批量检测</button>
+        <button type="button" class="button sm danger" id="models-probe-stop" hidden>停止检测</button>
+      </div>
+    </div>
+    <div class="panel-desc">实时请求各已启用渠道的模型接口（如 /v1/models）查看当前开放可调用的模型；同渠道多账号自动去重，支持单个或批量发起极小流式请求探测连通性。</div>
+    <div class="provider-strip" id="provider-strip" hidden></div>
+    <div class="probe-bar" id="probe-bar" role="status" aria-live="polite" hidden>
+      <div class="probe-summary" id="probe-progress"></div>
+      <button type="button" class="button subtle sm" id="probe-clear">清空检测结果</button>
+    </div>
+    <section class="table-wrap" id="realtime-content" aria-label="实时可用模型表">
+      <div class="empty-state" id="models-empty">正在加载模型目录…</div>
+    </section>
+  </section>
+
+  <section class="panel deferred-section" aria-labelledby="observed-heading">
+    <div class="panel-head">
+      <h2 class="panel-title" id="observed-heading">本地观测模型</h2>
+      <span class="badge">本机 7 天日志</span>
+      <span class="panel-meta" id="observed-count">近 7 天 Tokscale 记录</span>
+      <div class="panel-tools">
+        <select class="select observed-filter" id="filter-observed-provider" aria-label="筛选 Tokscale 厂商">
+          <option value="all">全部观测厂商</option>
+        </select>
+      </div>
+    </div>
+    <div class="panel-desc">通过 Tokscale 扫描你电脑里各 AI 客户端（Claude Code、Codex、Grok 等）近 7 天的本地会话日志统计得出，反映你近期实际调用过的模型与真实 Token 用量——包含无目录接口的渠道、中转别名与历史渠道。</div>
+    <section class="table-wrap" id="observed-content" aria-label="本地观测模型表">
+      <div class="empty-state">正在加载本地观测…</div>
+    </section>
+    <div class="panel-foot">按 Tokscale 原始厂商名归类，不受上方配置渠道筛选影响</div>
+  </section>
+
+  <footer class="footer">
+    <span>连通性探测通过极小流式请求（首包即断开）验证模型实际可用性，自动跳过图像/视频生成模型</span>
+    <span>实时目录与探测结果仅在内存展示，不会写入 config.yaml</span>
+  </footer>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script type="module">
+import { initThemeToggle, copyToClipboard, debounce } from '/ui.js';
+
+const TOKEN = new URLSearchParams(location.search).get('t') || '';
+const $ = selector => document.querySelector(selector);
+const $$ = selector => [...document.querySelectorAll(selector)];
+
+$('#home-link').href = `/?t=${encodeURIComponent(TOKEN)}`;
+$('[data-brand-link]').href = `/${`?t=${encodeURIComponent(TOKEN)}`}`;
+$('#models-link').href = `/models?t=${encodeURIComponent(TOKEN)}`;
+$('#config-link').href = `/config?t=${encodeURIComponent(TOKEN)}`;
+initThemeToggle('#theme-toggle');
+
+const state = {
+  snapshot: null,
+  query: '',
+  provider: 'all',
+  observedProvider: 'all',
+  observedSort: 'tokens',
+  probeFilter: 'all',
+  selectedModels: new Set(),
+  // key: `${providerName}\0${modelId}` -> { status: 'probing'|'ok'|'error'|'timeout'|'skipped'|'unsupported', ok, latencyMs, message }
+  probeResults: new Map(),
+  batchRunning: false,
+  batchDone: 0,
+  batchTotal: 0,
+};
+
+let probeController = null;
+let toastTimer;
+
+function node(tag, text = '', className = '') {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== '') element.textContent = text;
+  return element;
+}
+
+function probeKey(providerName, modelId) {
+  return `${providerName}\0${modelId}`;
+}
+
+function showToast(message) {
+  clearTimeout(toastTimer);
+  const el = $('#toast');
+  el.textContent = message;
+  el.hidden = false;
+  toastTimer = setTimeout(() => { el.hidden = true; }, 2400);
+}
+
+function compact(value) {
+  return value >= 1e9 ? `${(value / 1e9).toFixed(2)}B`
+    : value >= 1e6 ? `${(value / 1e6).toFixed(2)}M`
+      : value >= 1e3 ? `${(value / 1e3).toFixed(1)}K`
+        : String(Math.round(value));
+}
+
+function formatTime(ts) {
+  if (!Number.isFinite(ts)) return '—';
+  const d = new Date(ts);
+  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function makeCopyButton(modelId) {
+  const button = node('button', '复制', 'button sm copy-btn');
+  button.type = 'button';
+  button.setAttribute('aria-label', `复制模型 ID ${modelId}`);
+  button.addEventListener('click', async () => {
+    try {
+      await copyToClipboard(modelId);
+      button.textContent = '已复制';
+      showToast(`已复制 ${modelId}`);
+      setTimeout(() => { button.textContent = '复制'; }, 1400);
+    } catch {
+      showToast('复制失败，请手动选中复制');
+    }
+  });
+  return button;
+}
+
+function apiUrl(refresh = false) {
+  return `/api/models?refresh=${refresh ? '1' : '0'}`;
+}
+
+function visibleProvider(item) {
+  return state.provider === 'all' || item.name === state.provider;
+}
+
+function matches(model) {
+  const query = state.query.trim().toLowerCase();
+  return !query || `${model.id} ${model.name}`.toLowerCase().includes(query);
+}
+
+function getAggregatedRealtimeRows() {
+  if (!state.snapshot) return { scopedProviders: [], errors: [], supported: [], rows: [], totalRawModels: 0 };
+  const scopedProviders = state.snapshot.providers.filter(visibleProvider);
+  const errors = scopedProviders.filter(item => item.status === 'error');
+  const supported = scopedProviders.filter(item => item.status === 'ok');
+
+  const aggregated = new Map();
+  let totalRawModels = 0;
+  for (const provider of supported) {
+    totalRawModels += provider.models.length;
+    for (const model of provider.models) {
+      if (!matches(model)) continue;
+      let entry = aggregated.get(model.id);
+      if (!entry) {
+        entry = { id: model.id, name: model.name, providers: [], capabilities: new Set() };
+        aggregated.set(model.id, entry);
+      }
+      if (!entry.providers.some(p => p.name === provider.name)) {
+        entry.providers.push({
+          name: provider.name,
+          label: provider.label,
+          probeSupported: provider.probeSupported !== false,
+        });
+      }
+      for (const cap of model.capabilities || []) entry.capabilities.add(cap);
+    }
+  }
+
+  let rows = [...aggregated.values()].sort((a, b) => a.id.localeCompare(b.id));
+  if (state.probeFilter !== 'all') {
+    rows = rows.filter(row => {
+      const results = row.providers.map(p => state.probeResults.get(probeKey(p.name, row.id))).filter(Boolean);
+      if (!results.length) return false;
+      if (state.probeFilter === 'ok') return results.some(r => r.ok);
+      if (state.probeFilter === 'error') return results.some(r => r.status === 'error' || r.status === 'timeout');
+      return true;
+    });
+  }
+  return { scopedProviders, errors, supported, rows, totalRawModels };
+}
+
+function renderProviderStrip(providers) {
+  const strip = $('#provider-strip');
+  strip.replaceChildren();
+  if (!providers.length) { strip.hidden = true; return; }
+  strip.hidden = false;
+  for (const provider of providers) {
+    const active = state.provider === provider.name;
+    const statusCls = provider.status === 'ok' ? 'good' : provider.status === 'error' ? 'err' : '';
+    const extra = provider.accountCount > 1 ? ` · ${provider.accountCount} 账号去重` : '';
+    const text = provider.status === 'ok'
+      ? `${provider.label} · ${provider.models.length} 个${extra}`
+      : provider.status === 'error'
+        ? `${provider.label} · 查询失败`
+        : `${provider.label} · 未接入实时目录`;
+    const chip = node('button', text, `badge provider-chip ${statusCls}${active ? ' active' : ''}`);
+    chip.type = 'button';
+    chip.setAttribute('aria-pressed', String(active));
+    if (provider.error) chip.title = provider.error;
+    chip.addEventListener('click', () => {
+      state.provider = active ? 'all' : provider.name;
+      $('#filter-provider').value = state.provider;
+      renderRealtime();
+    });
+    strip.append(chip);
+  }
+}
+
+function updateProbeBar(rows) {
+  const probeableTargets = rows.flatMap(row =>
+    row.providers.filter(p => p.probeSupported).map(p => ({ provider: p.name, model: row.id })),
+  );
+  const selectedTargets = rows
+    .filter(row => state.selectedModels.has(row.id))
+    .flatMap(row => row.providers.filter(p => p.probeSupported).map(p => ({ provider: p.name, model: row.id })));
+
+  const batchBtn = $('#models-probe-batch');
+  const stopBtn = $('#models-probe-stop');
+  if (state.batchRunning) {
+    batchBtn.disabled = true;
+    batchBtn.textContent = `检测中 (${state.batchDone}/${state.batchTotal})`;
+    stopBtn.hidden = false;
+  } else {
+    stopBtn.hidden = true;
+    const targetCount = selectedTargets.length || probeableTargets.length;
+    batchBtn.disabled = targetCount === 0;
+    batchBtn.textContent = selectedTargets.length
+      ? `检测已选 (${selectedTargets.length})`
+      : `批量检测 (${probeableTargets.length})`;
+  }
+
+  let okCount = 0;
+  let errCount = 0;
+  let skipCount = 0;
+  let probingCount = 0;
+  for (const res of state.probeResults.values()) {
+    if (res.status === 'probing') probingCount++;
+    else if (res.ok) okCount++;
+    else if (res.status === 'skipped' || res.status === 'unsupported') skipCount++;
+    else errCount++;
+  }
+  const hasResults = state.probeResults.size > 0;
+  $('#probe-status-filter').hidden = !hasResults;
+  $('#probe-bar').hidden = !hasResults && !state.batchRunning;
+
+  for (const btn of $$('[data-probe-filter]')) {
+    const active = btn.dataset.probeFilter === state.probeFilter;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  }
+
+  const summary = $('#probe-progress');
+  summary.replaceChildren();
+  if (state.batchRunning) {
+    summary.append(node('strong', `正在探测 ${state.batchDone} / ${state.batchTotal}`));
+  } else if (hasResults) {
+    summary.append(node('strong', `已探测 ${okCount + errCount + skipCount} 项`));
+  }
+  if (okCount) summary.append(node('span', `通 ${okCount}`, 'badge good'));
+  if (errCount) summary.append(node('span', `不通 ${errCount}`, 'badge err'));
+  if (skipCount) summary.append(node('span', `跳过 ${skipCount}`, 'badge'));
+  if (probingCount && !state.batchRunning) summary.append(node('span', `检测中 ${probingCount}`, 'badge accent'));
+}
+
+function renderProbeStatusCell(row) {
+  const cell = node('td', '', 'probe-cell');
+  const chips = node('div', '', 'chips');
+  const errorMessages = [];
+  const multi = row.providers.length > 1;
+  let anyStatus = false;
+
+  for (const provider of row.providers) {
+    const res = state.probeResults.get(probeKey(provider.name, row.id));
+    if (!res) continue;
+    anyStatus = true;
+    const prefix = multi ? `${provider.label} · ` : '';
+    if (res.status === 'probing') {
+      chips.append(node('span', `${prefix}检测中…`, 'badge accent'));
+    } else if (res.ok) {
+      const badge = node('span', `${prefix}通 · ${res.latencyMs}ms`, 'badge good');
+      badge.title = `${provider.label} 连通正常（${res.latencyMs}ms）`;
+      chips.append(badge);
+    } else if (res.status === 'skipped' || res.status === 'unsupported') {
+      const badge = node('span', `${prefix}跳过`, 'badge');
+      badge.title = res.message || '非对话模型';
+      chips.append(badge);
+    } else {
+      const label = res.status === 'timeout' ? '超时' : '不通';
+      const badge = node('span', `${prefix}${label}`, 'badge err');
+      badge.title = res.message || '探测失败';
+      chips.append(badge);
+      if (res.message) errorMessages.push(multi ? `${provider.label}: ${res.message}` : res.message);
+    }
+  }
+
+  if (!anyStatus) {
+    cell.append(node('span', '未检测', 'panel-meta'));
+    return cell;
+  }
+  cell.append(chips);
+  if (errorMessages.length) {
+    const detail = node('span', errorMessages[0], 'probe-error-detail');
+    detail.title = errorMessages.join('；');
+    cell.append(detail);
+  }
+  return cell;
+}
+
+async function runProbeTargets(targets, { isBatch = false } = {}) {
+  const deduped = [];
+  const seen = new Set();
+  for (const item of targets) {
+    const key = probeKey(item.provider, item.model);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(item);
+  }
+  if (!deduped.length) return;
+
+  if (isBatch) {
+    probeController?.abort();
+    probeController = new AbortController();
+    state.batchRunning = true;
+    state.batchDone = 0;
+    state.batchTotal = deduped.length;
+  }
+  const signal = isBatch ? probeController.signal : undefined;
+
+  for (const item of deduped) {
+    state.probeResults.set(probeKey(item.provider, item.model), { status: 'probing', ok: false, latencyMs: 0, message: '' });
+  }
+  renderRealtime();
+
+  // 分小批次并发请求（每批 3 个），既能实时逐条回显进度又能随时停止
+  const CHUNK = 3;
+  try {
+    for (let i = 0; i < deduped.length; i += CHUNK) {
+      if (signal?.aborted) break;
+      const chunk = deduped.slice(i, i + CHUNK);
+      const response = await fetch('/api/models/probe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Auth-Token': TOKEN },
+        body: JSON.stringify({ targets: chunk }),
+        signal,
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        for (const item of chunk) {
+          state.probeResults.set(probeKey(item.provider, item.model), {
+            status: 'error', ok: false, latencyMs: 0, message: data.error || `请求失败（${response.status}）`,
+          });
+        }
+      } else {
+        for (const res of data.results || []) {
+          state.probeResults.set(probeKey(res.provider, res.model), res);
+        }
+      }
+      if (isBatch) state.batchDone = Math.min(deduped.length, i + chunk.length);
+      renderRealtime();
+    }
+  } catch (error) {
+    for (const item of deduped) {
+      const key = probeKey(item.provider, item.model);
+      if (state.probeResults.get(key)?.status === 'probing') {
+        if (error?.name === 'AbortError') state.probeResults.delete(key);
+        else state.probeResults.set(key, { status: 'error', ok: false, latencyMs: 0, message: error.message || '探测中断' });
+      }
+    }
+  } finally {
+    if (isBatch) {
+      const stopped = Boolean(signal?.aborted);
+      state.batchRunning = false;
+      renderRealtime();
+      showToast(stopped ? `已停止检测（已完成 ${state.batchDone}/${state.batchTotal}）` : `批量检测完成（共 ${state.batchTotal} 项）`);
+    }
+  }
+}
+
+function renderRealtime() {
+  const container = $('#realtime-content');
+  container.replaceChildren();
+  const allProviders = state.snapshot.providers;
+  renderProviderStrip(allProviders);
+
+  const { scopedProviders, errors, supported, rows, totalRawModels } = getAggregatedRealtimeRows();
+  updateProbeBar(rows);
+
+  const unsupportedOnly = scopedProviders.length > 0 && scopedProviders.every(item => item.status === 'unsupported');
+  if (unsupportedOnly) {
+    const names = scopedProviders.map(item => item.label).join('、');
+    container.append(node('div', `${names} 暂未接入实时模型目录接口，可在下方「本地观测模型」查看实际使用过的模型。`, 'empty-state'));
+    $('#realtime-count').textContent = '不支持实时查询';
+    return;
+  }
+
+  if (errors.length) {
+    for (const failed of errors) {
+      const alert = node('div', `${failed.label} 查询失败：${failed.error || '未知错误'}`, 'banner error');
+      alert.style.margin = '12px 16px';
+      container.append(alert);
+    }
+  }
+
+  const queryActive = Boolean(state.query.trim()) || state.probeFilter !== 'all';
+  if (!rows.length) {
+    const emptyText = state.probeFilter !== 'all'
+      ? '当前探测状态筛选下没有匹配的模型'
+      : state.query.trim()
+        ? `没有匹配「${state.query.trim()}」的实时可用模型`
+        : totalRawModels === 0 && supported.length > 0
+          ? '所选渠道返回了空的模型目录'
+          : '当前筛选下没有实时可用模型';
+    container.append(node('div', emptyText, 'empty-state'));
+    $('#realtime-count').textContent = '0 个模型';
+    return;
+  }
+
+  $('#realtime-count').textContent = queryActive
+    ? `匹配 ${rows.length} 个模型`
+    : `${rows.length} 个唯一模型`;
+
+  const hasCapabilities = rows.some(item => item.capabilities.size > 0);
+  const allChecked = rows.length > 0 && rows.every(item => state.selectedModels.has(item.id));
+
+  const table = document.createElement('table');
+  const head = document.createElement('thead');
+  const tr = document.createElement('tr');
+
+  const checkAllTh = node('th', '', 'check-col');
+  const checkAll = document.createElement('input');
+  checkAll.type = 'checkbox';
+  checkAll.checked = allChecked;
+  checkAll.setAttribute('aria-label', '全选当前列表模型');
+  checkAll.addEventListener('change', () => {
+    if (checkAll.checked) {
+      for (const row of rows) state.selectedModels.add(row.id);
+    } else {
+      for (const row of rows) state.selectedModels.delete(row.id);
+    }
+    renderRealtime();
+  });
+  checkAllTh.append(checkAll);
+
+  tr.append(checkAllTh, node('th', '模型 ID'), node('th', '可用渠道'));
+  if (hasCapabilities) tr.append(node('th', '能力'));
+  tr.append(node('th', '连通状态'), node('th', '操作', 'num'));
+  head.append(tr);
+  table.append(head);
+
+  const body = document.createElement('tbody');
+  const frag = document.createDocumentFragment();
+  for (const model of rows) {
+    const row = document.createElement('tr');
+
+    const checkCell = node('td', '', 'check-col');
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = state.selectedModels.has(model.id);
+    checkbox.setAttribute('aria-label', `选择模型 ${model.id}`);
+    checkbox.addEventListener('change', () => {
+      if (checkbox.checked) state.selectedModels.add(model.id);
+      else state.selectedModels.delete(model.id);
+      updateProbeBar(rows);
+      checkAll.checked = rows.every(item => state.selectedModels.has(item.id));
+    });
+    checkCell.append(checkbox);
+    row.append(checkCell);
+
+    const idCell = node('td', '', 'model-cell');
+    idCell.append(node('span', model.id, 'model-id-text'));
+    if (model.name && model.name !== model.id) {
+      idCell.append(node('span', model.name, 'model-alias'));
+    }
+    row.append(idCell);
+
+    const providerCell = document.createElement('td');
+    const chips = node('div', '', 'chips');
+    for (const provider of model.providers) chips.append(node('span', provider.label, 'badge'));
+    providerCell.append(chips);
+    row.append(providerCell);
+
+    if (hasCapabilities) {
+      const capCell = document.createElement('td');
+      if (model.capabilities.size) {
+        const capWrap = node('div', '', 'chips');
+        for (const cap of model.capabilities) capWrap.append(node('span', cap, 'badge'));
+        capCell.append(capWrap);
+      } else {
+        capCell.textContent = '—';
+      }
+      row.append(capCell);
+    }
+
+    row.append(renderProbeStatusCell(model));
+
+    const actionCell = node('td', '', 'num');
+    const actions = node('div', '', 'action-group');
+    const rowTargets = model.providers.filter(p => p.probeSupported).map(p => ({ provider: p.name, model: model.id }));
+    const rowProbing = rowTargets.some(t => state.probeResults.get(probeKey(t.provider, t.model))?.status === 'probing');
+    const probeBtn = node('button', rowProbing ? '检测中' : '检测', 'button sm probe-btn');
+    probeBtn.type = 'button';
+    probeBtn.disabled = rowProbing || rowTargets.length === 0;
+    probeBtn.setAttribute('aria-label', `检测模型 ${model.id} 连通性`);
+    probeBtn.addEventListener('click', () => { void runProbeTargets(rowTargets, { isBatch: false }); });
+
+    actions.append(probeBtn, makeCopyButton(model.id));
+    actionCell.append(actions);
+    row.append(actionCell);
+    frag.append(row);
+  }
+  body.append(frag);
+  table.append(body);
+  container.append(table);
+}
+
+function renderObserved() {
+  const container = $('#observed-content');
+  container.replaceChildren();
+  const observed = state.snapshot.observed;
+
+  if (observed.status === 'error') {
+    const err = node('div', `本地观测读取失败：${observed.error || '未知错误'}`, 'banner error');
+    err.style.margin = '12px 16px';
+    container.append(err);
+    $('#observed-count').textContent = '读取失败';
+    return;
+  }
+
+  const rows = observed.models.filter(item => (
+    matches({ id: item.model, name: item.model })
+    && (state.observedProvider === 'all' || item.provider === state.observedProvider)
+  ));
+
+  rows.sort((a, b) => {
+    if (state.observedSort === 'sessions') return b.sessionCount - a.sessionCount || b.tokens - a.tokens;
+    if (state.observedSort === 'recent') return (b.lastActive ?? -1) - (a.lastActive ?? -1);
+    if (state.observedSort === 'model') return a.model.localeCompare(b.model);
+    return b.tokens - a.tokens;
+  });
+
+  const rangeText = observed.range ? `${observed.range.since} 至 ${observed.range.until}` : '近 7 天';
+  $('#observed-count').textContent = `${rows.length} 条记录 · ${rangeText}`;
+
+  if (!rows.length) {
+    container.append(node('div', state.query.trim() ? `没有匹配「${state.query.trim()}」的本地观测记录` : '当前范围内没有本地观测记录', 'empty-state'));
+    return;
+  }
+
+  const table = document.createElement('table');
+  const head = document.createElement('thead');
+  const tr = document.createElement('tr');
+  const sortHeader = (label, key, isNum) => {
+    const th = node('th', '', isNum ? 'num' : '');
+    const btn = node('button', state.observedSort === key ? `${label} ↓` : label, 'sort-btn');
+    btn.type = 'button';
+    if (state.observedSort === key) th.setAttribute('aria-sort', 'descending');
+    btn.addEventListener('click', () => { state.observedSort = key; renderObserved(); });
+    th.append(btn);
+    return th;
+  };
+  tr.append(
+    sortHeader('模型 ID', 'model', false),
+    node('th', 'Tokscale 厂商'),
+    node('th', '客户端'),
+    sortHeader('会话数', 'sessions', true),
+    sortHeader('Token', 'tokens', true),
+    sortHeader('最近活跃', 'recent', true),
+    node('th', '操作', 'num'),
+  );
+  head.append(tr);
+  table.append(head);
+
+  const body = document.createElement('tbody');
+  const frag = document.createDocumentFragment();
+  for (const item of rows) {
+    const row = document.createElement('tr');
+    const modelCell = node('td', '', 'model-cell');
+    modelCell.append(node('span', item.model, 'model-id-text'));
+
+    const actionCell = node('td', '', 'num');
+    actionCell.append(makeCopyButton(item.model));
+
+    row.append(
+      modelCell,
+      node('td', item.provider),
+      node('td', item.clients.join(' / ') || '—'),
+      node('td', String(item.sessionCount), 'num'),
+      node('td', compact(item.tokens), 'num'),
+      node('td', formatTime(item.lastActive), 'num'),
+      actionCell,
+    );
+    frag.append(row);
+  }
+  body.append(frag);
+  table.append(body);
+  container.append(table);
+}
+
+function render() {
+  if (!state.snapshot) return;
+  renderRealtime();
+  renderObserved();
+  $('#snapshot-time').textContent = `快照 ${new Date(state.snapshot.generatedAt).toLocaleTimeString('zh-CN', { hour12: false })}`;
+}
+
+async function load(refresh = false) {
+  $('#models-loading').hidden = false;
+  $('#models-refresh').disabled = true;
+  $('#models-error').hidden = true;
+  try {
+    const response = await fetch(apiUrl(refresh), { headers: { 'X-Auth-Token': TOKEN }, cache: 'no-store' });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `请求失败（${response.status}）`);
+    state.snapshot = data;
+
+    const providerSelect = $('#filter-provider');
+    const prevProvider = state.provider;
+    providerSelect.replaceChildren(new Option('全部已启用渠道', 'all'));
+    for (const item of data.providers) {
+      const suffix = item.status === 'unsupported' ? '（不支持实时目录）' : '';
+      providerSelect.append(new Option(`${item.label}${suffix}`, item.name));
+    }
+    state.provider = [...providerSelect.options].some(opt => opt.value === prevProvider) ? prevProvider : 'all';
+    providerSelect.value = state.provider;
+
+    const observedSelect = $('#filter-observed-provider');
+    const prevObs = state.observedProvider;
+    const obsProviders = [...new Set((data.observed?.models || []).map(item => item.provider))].sort();
+    observedSelect.replaceChildren(new Option('全部观测厂商', 'all'));
+    for (const name of obsProviders) observedSelect.append(new Option(name, name));
+    state.observedProvider = obsProviders.includes(prevObs) ? prevObs : 'all';
+    observedSelect.value = state.observedProvider;
+
+    render();
+  } catch (error) {
+    $('#models-error-text').textContent = error.message;
+    $('#models-error').hidden = false;
+  } finally {
+    $('#models-loading').hidden = true;
+    $('#models-refresh').disabled = false;
+  }
+}
+
+$('#models-refresh').addEventListener('click', () => load(true));
+$('#models-error-retry').addEventListener('click', () => load(true));
+$('#filter-provider').addEventListener('change', event => {
+  state.provider = event.target.value;
+  if (state.snapshot) renderRealtime();
+});
+$('#filter-observed-provider').addEventListener('change', event => {
+  state.observedProvider = event.target.value;
+  if (state.snapshot) renderObserved();
+});
+for (const btn of $$('[data-probe-filter]')) {
+  btn.addEventListener('click', () => {
+    state.probeFilter = btn.dataset.probeFilter;
+    if (state.snapshot) renderRealtime();
+  });
+}
+$('#models-probe-batch').addEventListener('click', () => {
+  if (!state.snapshot || state.batchRunning) return;
+  const { rows } = getAggregatedRealtimeRows();
+  const selected = rows.filter(row => state.selectedModels.has(row.id));
+  const pool = selected.length ? selected : rows;
+  const targets = pool.flatMap(row =>
+    row.providers.filter(p => p.probeSupported).map(p => ({ provider: p.name, model: row.id })),
+  );
+  if (!targets.length) return;
+  void runProbeTargets(targets, { isBatch: true });
+});
+$('#models-probe-stop').addEventListener('click', () => {
+  probeController?.abort();
+});
+$('#probe-clear').addEventListener('click', () => {
+  probeController?.abort();
+  state.probeResults.clear();
+  state.probeFilter = 'all';
+  if (state.snapshot) renderRealtime();
+});
+
+const onSearch = debounce(value => {
+  state.query = value;
+  if (state.snapshot) { renderRealtime(); renderObserved(); }
+}, 120);
+$('#model-search').addEventListener('input', event => onSearch(event.target.value));
+
+window.addEventListener('pagehide', () => { probeController?.abort(); });
+
+document.addEventListener('keydown', event => {
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (event.key === '/') {
+    event.preventDefault();
+    $('#model-search').focus();
+  } else if (event.key === 'r' && !$('#models-refresh').disabled) {
+    void load(true);
+  }
+});
+
+load();
+</script>
+</body>
+</html>

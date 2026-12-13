@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from 'no
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { loadStoredConfig, saveStoredConfig } from '../src/config.mjs';
 import { buildTestConfig, startWebServer } from '../src/web/server.mjs';
 
@@ -244,5 +245,92 @@ test('共享视图模块无数据可读，但仍拒绝非回环 Host', async () 
     assert.equal(response.text.includes('sk-kimi-secret-value'), false);
     const wrongHost = await rawRequest(session.port, '/analytics-view.mjs', { headers: { host: 'attacker.example.com' } });
     assert.equal(wrongHost.status, 403);
+  });
+});
+
+test('模型目录、连通性探测、静态资源、gzip/ETag 与 close 幂等性完整受保护', async () => {
+  let analyticsCloses = 0;
+  const bigEntries = Array.from({ length: 40 }, (_, i) => ({
+    sessionId: `session-${i}`, client: 'claude', model: 'sonnet', provider: 'anthropic', input: i * 100, output: 50,
+    cacheRead: 0, cacheWrite: 0, reasoning: 0, lastActive: 1,
+  }));
+  const snapshot = { version: 1, range: { since: '2026-11-03', until: '2026-12-02' }, entries: bigEntries, totals: { tokens: 1000 } };
+  const analyticsService = {
+    get: async () => snapshot,
+    close: () => { analyticsCloses++; },
+  };
+
+  await withServer(baseConfig, async ({ session, call }) => {
+    for (const assetPath of ['/ui.css', '/ui.js']) {
+      const ok = await rawRequest(session.port, assetPath);
+      assert.equal(ok.status, 200);
+      const blocked = await rawRequest(session.port, assetPath, { headers: { host: 'evil.example.com' } });
+      assert.equal(blocked.status, 403);
+    }
+
+    const modelsPage = await rawRequest(session.port, `/models?t=${session.token}`);
+    assert.equal(modelsPage.status, 200);
+    assert.match(modelsPage.text, /llm-usage 模型目录/);
+
+    assert.equal((await rawRequest(session.port, '/api/models')).status, 401);
+    const modelsApi = await call('/api/models?refresh=1');
+    assert.equal(modelsApi.status, 200);
+    const modelsData = JSON.parse(modelsApi.text);
+    assert.equal(modelsData.providers[0].status, 'ok');
+    assert.deepEqual(modelsData.providers[0].models, [{ id: 'kimi-for-coding', name: 'kimi-for-coding', capabilities: [] }]);
+
+    assert.equal((await rawRequest(session.port, '/api/models/probe', { method: 'POST', body: '{}' })).status, 401);
+    const wrongOrigin = await call('/api/models/probe', {
+      method: 'POST',
+      headers: { origin: 'https://evil.example.com', 'content-type': 'application/json' },
+      body: JSON.stringify({ provider: 'kimi', model: 'kimi-for-coding' }),
+    });
+    assert.equal(wrongOrigin.status, 403);
+
+    const probeRes = await call('/api/models/probe', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ targets: [{ provider: 'kimi', model: 'kimi-for-coding' }] }),
+    });
+    assert.equal(probeRes.status, 200);
+    assert.equal(JSON.parse(probeRes.text).results[0].ok, true);
+
+    const first = await new Promise((resolve, reject) => {
+      const req = request({
+        host: '127.0.0.1',
+        port: session.port,
+        path: '/api/analytics?since=2026-11-03&until=2026-12-02',
+        headers: { 'x-auth-token': session.token, 'accept-encoding': 'gzip' },
+      }, res => {
+        const chunks = [];
+        res.on('data', chunk => chunks.push(chunk));
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, buf: Buffer.concat(chunks) }));
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    assert.equal(first.status, 200);
+    assert.equal(first.headers['content-encoding'], 'gzip');
+    assert.ok(first.headers.etag);
+    assert.deepEqual(JSON.parse(gunzipSync(first.buf).toString('utf-8')), snapshot);
+
+    const notModified = await rawRequest(session.port, '/api/analytics?since=2026-11-03&until=2026-12-02', {
+      headers: { 'x-auth-token': session.token, 'if-none-match': first.headers.etag },
+    });
+    assert.equal(notModified.status, 304);
+
+    await Promise.all([session.close(), session.close(), session.close()]);
+    assert.equal(analyticsCloses, 1);
+  }, {
+    analyticsService,
+    providerOverrides: {
+      kimi: {
+        listModels: async () => ({ data: [{ id: 'kimi-for-coding' }] }),
+        probeModel: async () => ({ ok: true, status: 'ok', httpStatus: 200, latencyMs: 35, message: '连通' }),
+      },
+      glm: {
+        listModels: async () => ({ data: [{ id: 'glm-5' }] }),
+      },
+    },
   });
 });

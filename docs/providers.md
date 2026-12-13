@@ -160,7 +160,7 @@ providers:
 如果服务商的用量接口不是内置 provider，可以按下面的约定添加一个实现。当前项目是纯 ESM，文件放在 `src/providers/` 下，默认导出一个对象。
 
 1. 在 `src/providers/` 下新建文件，例如 `myprovider.mjs`
-2. 默认导出对象，包含 `name`、`color`、异步 `fetch(config)`
+2. 默认导出对象，包含 `name`、`color`、异步 `fetch(config)`；如需接入 Web「模型目录」与连通性探测，可按需补齐 `listModels(config, { signal })` 与 `probeModel(config, modelId, { signal })`（可复用 `src/providers/model-probe.mjs`）
 3. 在 `src/providers/index.mjs` 中注册
 4. 在 `src/config.mjs` 的 `DEFAULT_PROVIDERS` 和 `ENV_CONFIG` 中补默认值与环境变量名
 5. 在 `src/web/schema.mjs` 的 `PROVIDER_FIELDS` 中补字段说明（中文名、类型、帮助文本），网页面板才会渲染它。默认值和环境变量名不要在这里重复定义，schema 会从 `config.mjs` 取

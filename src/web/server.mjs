@@ -1,9 +1,10 @@
-// 本地资源分析与配置面板的 HTTP 服务。只绑 127.0.0.1，全部接口用一次性 token 鉴权——
+// 本地资源分析、模型目录与配置面板的 HTTP 服务。只绑 127.0.0.1，全部接口用一次性 token 鉴权——
 // 页面能读写 API Key，不加这层的话同机任意进程/网页都能把 Key 拿走。
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { gzipSync } from 'node:zlib';
 import {
   CONFIG_PATH,
   loadStoredConfig,
@@ -12,9 +13,14 @@ import {
   saveStoredConfig,
 } from '../config.mjs';
 import { PROVIDERS } from '../providers/index.mjs';
-import { fetchTokscaleAnalyticsReports } from '../tokscale.mjs';
+import {
+  fetchTokscaleAnalyticsReports,
+  fetchTokscaleMetadata,
+  fetchTokscaleSessionReport,
+} from '../tokscale.mjs';
 import { redactSecrets } from '../utils.mjs';
-import { createAnalyticsService } from './analytics.mjs';
+import { createAnalyticsService, defaultAnalyticsCachePath } from './analytics.mjs';
+import { createModelDirectoryService } from './models.mjs';
 import {
   applyFormToStored,
   buildConfigView,
@@ -25,17 +31,95 @@ import {
 
 const APP_HTML = new URL('./app.html', import.meta.url);
 const DASHBOARD_HTML = new URL('./dashboard.html', import.meta.url);
+const MODELS_HTML = new URL('./models.html', import.meta.url);
 const ANALYTICS_VIEW_MODULE = new URL('./analytics-view.mjs', import.meta.url);
+const UI_CSS = new URL('./ui.css', import.meta.url);
+const UI_JS = new URL('./ui.js', import.meta.url);
 const MAX_BODY_BYTES = 1024 * 1024;
 const TEST_TIMEOUT_MS = 20000;
+const GZIP_MIN_BYTES = 1024;
 
-function sendJson(res, status, body) {
-  const payload = JSON.stringify(body);
-  res.writeHead(status, {
+// 静态资源按需一次读盘并预压缩，避免每次 HTTP 请求同步 readFileSync
+const staticAssetCache = new Map();
+// 对不可变快照对象缓存序列化 JSON、gzip 缓冲与 ETag，重复命中跳过 stringify/gzip
+const jsonPayloadCache = new WeakMap();
+
+function acceptsGzip(req) {
+  return /\bgzip\b/i.test(req?.headers?.['accept-encoding'] || '');
+}
+
+function buildPayloadEntry(rawBuffer) {
+  const etag = `"${createHash('sha1').update(rawBuffer).digest('base64url')}"`;
+  const gz = rawBuffer.length >= GZIP_MIN_BYTES ? gzipSync(rawBuffer, { level: 6 }) : null;
+  return { raw: rawBuffer, gz, etag };
+}
+
+function getStaticAsset(fileUrl) {
+  const key = fileUrl.href;
+  let entry = staticAssetCache.get(key);
+  if (!entry) {
+    entry = buildPayloadEntry(readFileSync(fileUrl));
+    staticAssetCache.set(key, entry);
+  }
+  return entry;
+}
+
+function sendAsset(req, res, fileUrl, contentType, extraHeaders = {}) {
+  const asset = getStaticAsset(fileUrl);
+  const headers = {
+    'Content-Type': contentType,
+    'Cache-Control': 'no-store',
+    ETag: asset.etag,
+    Vary: 'Accept-Encoding',
+    ...extraHeaders,
+  };
+  if (req.headers['if-none-match'] === asset.etag) {
+    res.writeHead(304, headers);
+    res.end();
+    return;
+  }
+  if (asset.gz && acceptsGzip(req)) {
+    res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip' });
+    res.end(asset.gz);
+    return;
+  }
+  res.writeHead(200, headers);
+  res.end(asset.raw);
+}
+
+function encodeJsonBody(body) {
+  if (body && typeof body === 'object') {
+    const cached = jsonPayloadCache.get(body);
+    if (cached) return cached;
+    const entry = buildPayloadEntry(Buffer.from(JSON.stringify(body), 'utf-8'));
+    jsonPayloadCache.set(body, entry);
+    return entry;
+  }
+  return buildPayloadEntry(Buffer.from(JSON.stringify(body), 'utf-8'));
+}
+
+function sendJson(res, status, body, req = null) {
+  const entry = encodeJsonBody(body);
+  const headers = {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-  });
-  res.end(payload);
+    Vary: 'Accept-Encoding',
+  };
+  if (req?.method === 'GET' && status === 200) {
+    headers.ETag = entry.etag;
+    if (req.headers['if-none-match'] === entry.etag) {
+      res.writeHead(304, headers);
+      res.end();
+      return;
+    }
+  }
+  if (entry.gz && acceptsGzip(req)) {
+    res.writeHead(status, { ...headers, 'Content-Encoding': 'gzip' });
+    res.end(entry.gz);
+    return;
+  }
+  res.writeHead(status, headers);
+  res.end(entry.raw);
 }
 
 function sendText(res, status, text) {
@@ -224,10 +308,66 @@ async function handleTestProvider(req, res, context) {
   }
 }
 
-async function handleAnalytics(res, url, context) {
+async function handleModels(req, res, url, context) {
   const refreshValue = url.searchParams.get('refresh') || '0';
   if (!['0', '1'].includes(refreshValue)) {
-    sendJson(res, 400, { error: 'refresh 只能是 0 或 1' });
+    sendJson(res, 400, { error: 'refresh 只能是 0 或 1' }, req);
+    return;
+  }
+  try {
+    sendJson(res, 200, await context.modelDirectoryService.get({
+      provider: url.searchParams.get('provider') || 'all',
+      refresh: refreshValue === '1',
+    }), req);
+  } catch (error) {
+    if (error?.code === 'INVALID_PROVIDER') {
+      sendJson(res, 400, { error: error.message }, req);
+      return;
+    }
+    sendJson(res, 500, { error: redactSecrets(error?.message || String(error)) }, req);
+  }
+}
+
+async function handleProbeModels(req, res, context) {
+  let body;
+  try {
+    body = JSON.parse(await readBody(req));
+  } catch (error) {
+    sendJson(res, 400, { error: `请求体解析失败：${error.message}` }, req);
+    return;
+  }
+  const targets = Array.isArray(body?.targets)
+    ? body.targets
+    : (body?.provider && body?.model ? [{ provider: body.provider, model: body.model }] : []);
+
+  const controller = new AbortController();
+  const onClose = () => {
+    if (!res.writableEnded) controller.abort();
+  };
+  res.once('close', onClose);
+  try {
+    const result = await context.modelDirectoryService.probe({ targets, signal: controller.signal });
+    if (!res.writableEnded) sendJson(res, 200, result, req);
+  } catch (error) {
+    if (res.writableEnded) return;
+    if (error?.code === 'INVALID_PROBE_TARGET') {
+      sendJson(res, 400, { error: error.message }, req);
+      return;
+    }
+    if (error?.code === 'MODEL_PROBE_ABORTED') {
+      sendJson(res, 499, { error: error.message }, req);
+      return;
+    }
+    sendJson(res, 500, { error: redactSecrets(error?.message || String(error)) }, req);
+  } finally {
+    res.off('close', onClose);
+  }
+}
+
+async function handleAnalytics(req, res, url, context) {
+  const refreshValue = url.searchParams.get('refresh') || '0';
+  if (!['0', '1'].includes(refreshValue)) {
+    sendJson(res, 400, { error: 'refresh 只能是 0 或 1' }, req);
     return;
   }
   try {
@@ -236,17 +376,28 @@ async function handleAnalytics(res, url, context) {
       until: url.searchParams.get('until') || '',
       refresh: refreshValue === '1',
     });
-    sendJson(res, 200, snapshot);
+    sendJson(res, 200, snapshot, req);
   } catch (error) {
     if (error?.code === 'INVALID_ANALYTICS_RANGE') {
-      sendJson(res, 400, { error: error.message });
+      sendJson(res, 400, { error: error.message }, req);
       return;
     }
-    sendJson(res, 500, { error: '分析数据读取失败，请重试' });
+    sendJson(res, 500, { error: '分析数据读取失败，请重试' }, req);
   }
 }
 
 function createHandler(context) {
+  const staticAssets = {
+    '/analytics-view.mjs': { file: ANALYTICS_VIEW_MODULE, type: 'text/javascript; charset=utf-8' },
+    '/ui.css': { file: UI_CSS, type: 'text/css; charset=utf-8' },
+    '/ui.js': { file: UI_JS, type: 'text/javascript; charset=utf-8' },
+  };
+  const pages = {
+    '/': DASHBOARD_HTML,
+    '/models': MODELS_HTML,
+    '/config': APP_HTML,
+  };
+
   return async function handle(req, res) {
     const { port, token } = context;
     const url = new URL(req.url, `http://127.0.0.1:${port}`);
@@ -256,32 +407,21 @@ function createHandler(context) {
       return;
     }
 
-    if (url.pathname === '/analytics-view.mjs' && req.method === 'GET') {
-      res.writeHead(200, {
-        'Content-Type': 'text/javascript; charset=utf-8',
-        'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff',
-      });
-      res.end(readFileSync(ANALYTICS_VIEW_MODULE));
+    const asset = req.method === 'GET' ? staticAssets[url.pathname] : null;
+    if (asset) {
+      sendAsset(req, res, asset.file, asset.type, { 'X-Content-Type-Options': 'nosniff' });
       return;
     }
 
-    const pages = {
-      '/': DASHBOARD_HTML,
-      '/config': APP_HTML,
-    };
     if (pages[url.pathname]) {
       if (url.searchParams.get('t') !== token) {
         sendText(res, 401, '链接无效或已过期，请重新运行 llm-usage web');
         return;
       }
-      res.writeHead(200, {
-        'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'no-store',
+      sendAsset(req, res, pages[url.pathname], 'text/html; charset=utf-8', {
         'Referrer-Policy': 'no-referrer',
         'X-Frame-Options': 'DENY',
       });
-      res.end(readFileSync(pages[url.pathname]));
       return;
     }
 
@@ -291,17 +431,21 @@ function createHandler(context) {
     }
 
     if (req.headers['x-auth-token'] !== token) {
-      sendJson(res, 401, { error: '鉴权失败' });
+      sendJson(res, 401, { error: '鉴权失败' }, req);
       return;
     }
     if (req.method !== 'GET' && !isSameOrigin(req.headers.origin, port)) {
-      sendJson(res, 403, { error: '来源不允许' });
+      sendJson(res, 403, { error: '来源不允许' }, req);
       return;
     }
 
     try {
-      if (req.method === 'GET' && url.pathname === '/api/analytics') {
-        await handleAnalytics(res, url, context);
+      if (req.method === 'GET' && url.pathname === '/api/models') {
+        await handleModels(req, res, url, context);
+      } else if (req.method === 'POST' && url.pathname === '/api/models/probe') {
+        await handleProbeModels(req, res, context);
+      } else if (req.method === 'GET' && url.pathname === '/api/analytics') {
+        await handleAnalytics(req, res, url, context);
       } else if (req.method === 'GET' && url.pathname === '/api/config') {
         await handleGetConfig(res, context);
       } else if (req.method === 'GET' && url.pathname === '/api/secret') {
@@ -311,10 +455,10 @@ function createHandler(context) {
       } else if (req.method === 'POST' && url.pathname === '/api/test') {
         await handleTestProvider(req, res, context);
       } else {
-        sendJson(res, 404, { error: 'Not Found' });
+        sendJson(res, 404, { error: 'Not Found' }, req);
       }
     } catch (error) {
-      sendJson(res, 500, { error: redactSecrets(error?.message || String(error)) });
+      sendJson(res, 500, { error: redactSecrets(error?.message || String(error)) }, req);
     }
   };
 }
@@ -326,29 +470,51 @@ export function startWebServer({
   env = process.env,
   providerOverrides = {},
   analyticsService = null,
+  analyticsCachePath = null,
+  enableDiskCache = false,
+  prewarm = false,
 } = {}) {
+  const resolvedCachePath = analyticsCachePath ?? (enableDiskCache ? defaultAnalyticsCachePath(env) : null);
+  const resolvedAnalytics = analyticsService || createAnalyticsService({
+    fetchReports: fetchTokscaleAnalyticsReports,
+    fetchSessionReport: fetchTokscaleSessionReport,
+    fetchMetadata: fetchTokscaleMetadata,
+    cachePath: resolvedCachePath,
+  });
   const context = {
     token: randomBytes(24).toString('hex'),
     port,
     configPath,
     env,
     providerOverrides,
-    analyticsService: analyticsService || createAnalyticsService({ fetchReports: fetchTokscaleAnalyticsReports }),
+    analyticsService: resolvedAnalytics,
+    modelDirectoryService: null,
   };
+  context.modelDirectoryService = createModelDirectoryService({
+    configPath,
+    env,
+    analyticsService: context.analyticsService,
+    providerResolver: (type, provider) => providerOverrides[type] || provider,
+  });
   const server = createServer(createHandler(context));
 
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, host, () => {
       context.port = server.address().port;
+      if (prewarm && !analyticsService) context.analyticsService.prewarm?.();
+      let closePromise;
       resolve({
         server,
         port: context.port,
         token: context.token,
         url: `http://${host}:${context.port}/?t=${context.token}`,
         close: () => {
+          if (closePromise) return closePromise;
+          context.modelDirectoryService.close();
           context.analyticsService.close();
-          return new Promise(done => server.close(done));
+          closePromise = new Promise(done => server.close(done));
+          return closePromise;
         },
       });
     });

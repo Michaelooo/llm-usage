@@ -1,6 +1,10 @@
 import { strict as assert } from 'node:assert';
+import { mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { normalizeAnalyticsReports, createAnalyticsService } from '../src/web/analytics.mjs';
+import { buildObservedModelRows } from '../src/web/models.mjs';
 import {
   filterAnalyticsEntries,
   groupAnalyticsSessions,
@@ -39,6 +43,23 @@ function fixture() {
     generatedAt: DEC_2_14, processingTimeMs: 25,
   });
 }
+
+test('本地观测按 provider 与 model 聚合并保留历史渠道', () => {
+  const rows = buildObservedModelRows([
+    { provider: 'Google', model: 'gemini', client: 'claude', sessionId: 's1', input: 1, output: 2, cacheRead: 3, cacheWrite: 4, reasoning: 5, lastActive: 10 },
+    { provider: 'Google', model: 'gemini', client: 'codex', sessionId: 's2', input: 10, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, lastActive: 20 },
+    { provider: 'OpenAI', model: 'gemini', client: 'claude', sessionId: 's3', input: 7, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, lastActive: 15 },
+    { provider: 'Google', model: 'gemini', client: 'claude', sessionId: 's1', input: 1, output: 1, cacheRead: 0, cacheWrite: 0, reasoning: 0, lastActive: 5 },
+    { provider: '', model: 'ignored', client: 'claude', sessionId: 's4', input: 99 },
+    { provider: 'Google', model: '', client: 'claude', sessionId: 's5', input: 99 },
+    { provider: 'Legacy', model: 'old-model', client: 'cli', sessionId: 'old', input: 4, output: 1, lastActive: null },
+  ]);
+  assert.deepEqual(rows, [
+    { provider: 'Google', model: 'gemini', clients: ['claude', 'codex'], sessionCount: 2, tokens: 27, lastActive: 20 },
+    { provider: 'Legacy', model: 'old-model', clients: ['cli'], sessionCount: 1, tokens: 5, lastActive: null },
+    { provider: 'OpenAI', model: 'gemini', clients: ['claude'], sessionCount: 1, tokens: 7, lastActive: 15 },
+  ]);
+});
 
 test('规范化保留五类 Token、同 ID 跨客户端和未归属覆盖率', () => {
   const snapshot = fixture();
@@ -83,16 +104,16 @@ test('路径化 workspace_label 只保留最后一级目录名且不被 slug 条
     ] },
     rawSessions: [
       { session_id: 'path', client: 'claude', workspace: '-Users-private-code-llm-usage', workspace_label: '-Users-private-code-llm-usage' },
-      { session_id: 'relative', client: 'claude', workspace: '-Users-private-Documents-notes', workspace_label: '-Users-private-Documents-notes' },
+      { session_id: 'relative', client: 'claude', workspace: '-Users-private-Documents-my-doc', workspace_label: '-Users-private-Documents-my-doc' },
     ],
     workspaceReport: { entries: [
       { workspaceKey: '/Users/private/code/llm-usage', workspaceLabel: 'llm-usage' },
       { workspaceKey: '-Users-private-code-llm-usage', workspaceLabel: '-Users-private-code-llm-usage' },
-      { workspaceKey: '/Users/private/Documents/notes', workspaceLabel: 'Documents/notes' },
+      { workspaceKey: '/Users/private/Documents/my-doc', workspaceLabel: 'Documents/my-doc' },
     ] },
   });
   assert.equal(snapshot.entries[0].workspace.label, 'llm-usage');
-  assert.equal(snapshot.entries[1].workspace.label, 'notes');
+  assert.equal(snapshot.entries[1].workspace.label, 'my-doc');
   assert.equal(JSON.stringify(snapshot).includes('-Users-private'), false);
 });
 
@@ -147,6 +168,77 @@ test('汇总、归集趋势和小时分布显式排除未归期部分', () => {
   assert.equal(hours.hours[10].tokens, 410);
   assert.equal(hours.hours[14].tokens, 40);
   assert.equal(hours.unattributedTokens, 100);
+});
+
+test('跨天会话具备精确 dailyBuckets/hourlyBuckets 时严格按消息发生时间分桶，不把昨日用量砸进今天', () => {
+  const dec12 = new Date(2026, 11, 12, 22, 0).getTime();
+  const dec13 = new Date(2026, 11, 13, 9, 0).getTime();
+  // 同一条跨天会话：12/12 消耗 900，12/13 消耗 100，lastActive 在 12/13
+  const snapshot = normalizeAnalyticsReports({
+    since: '2026-12-12',
+    until: '2026-12-13',
+    sessionReport: {
+      entries: [entry('cross-day', 'claude', 'gpt-6', { input: 1000, messageCount: 10, cost: 10 })],
+    },
+    rawSessions: [
+      { session_id: 'cross-day', client: 'claude', workspace: '/work/repo', created_at: dec12, last_active: dec13, title: '跨天会话' },
+    ],
+    graphReport: {
+      contributions: [
+        {
+          date: '2026-12-12',
+          totals: { tokens: 900, cost: 9, messages: 9 },
+          clients: [{ client: 'claude', modelId: 'gpt-6', tokens: { input: 900, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0 }, cost: 9, messages: 9 }],
+        },
+        {
+          date: '2026-12-13',
+          totals: { tokens: 100, cost: 1, messages: 1 },
+          clients: [{ client: 'claude', modelId: 'gpt-6', tokens: { input: 100, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0 }, cost: 1, messages: 1 }],
+        },
+      ],
+    },
+    hourlyReport: {
+      entries: [
+        { hour: '2026-12-12 22:00', input: 900, output: 0, cacheRead: 0, cacheWrite: 0, cost: 9, messageCount: 9 },
+        { hour: '2026-12-13 09:00', input: 100, output: 0, cacheRead: 0, cacheWrite: 0, cost: 1, messageCount: 1 },
+      ],
+    },
+  });
+
+  const exactTrend = buildAnalyticsTrend(snapshot.entries, snapshot.range, {
+    dailyBuckets: snapshot.dailyBuckets,
+    filters: { client: 'all', workspace: 'all', model: 'all' },
+  });
+  assert.equal(exactTrend.mode, 'message-time');
+  assert.deepEqual(exactTrend.days.map(d => [d.date, d.tokens, d.cost]), [
+    ['2026-12-12', 900, 9],
+    ['2026-12-13', 100, 1],
+  ]);
+
+  // 按客户端/模型筛选仍保持精确按消息日期分桶
+  const filteredTrend = buildAnalyticsTrend(snapshot.entries, snapshot.range, {
+    dailyBuckets: snapshot.dailyBuckets,
+    filters: { client: 'claude', workspace: 'all', model: 'gpt-6' },
+  });
+  assert.equal(filteredTrend.mode, 'message-time');
+  assert.equal(filteredTrend.days[1].tokens, 100);
+
+  // 按单个项目筛选时回退到会话最近活跃日归集
+  const workspaceTrend = buildAnalyticsTrend(snapshot.entries, snapshot.range, {
+    dailyBuckets: snapshot.dailyBuckets,
+    filters: { client: 'all', workspace: snapshot.entries[0].workspace.id, model: 'all' },
+  });
+  assert.equal(workspaceTrend.mode, 'session-last-active');
+  assert.equal(workspaceTrend.days[1].tokens, 1000);
+
+  // 24 小时图未筛选时按真实消息小时分桶，不把 22:00 的 900 砸进 09:00
+  const exactHours = buildAnalyticsHours(snapshot.entries, {
+    hourlyBuckets: snapshot.hourlyBuckets,
+    filters: { client: 'all', workspace: 'all', model: 'all' },
+  });
+  assert.equal(exactHours.mode, 'message-time');
+  assert.equal(exactHours.hours[22].tokens, 900);
+  assert.equal(exactHours.hours[9].tokens, 100);
 });
 
 test('项目与模型排行保留未归属并计算每千输出成本', () => {
@@ -285,4 +377,67 @@ test('失败后可重试，close 中止所有扫描并拒绝新请求', async ()
   await assert.rejects(second, /中止/);
   assert.ok(signals.slice(1).every(signal => signal.aborted), 'close 只需中止仍在运行的扫描');
   await assert.rejects(service.get(range), /关闭/);
+});
+
+test('拆分拉取路径跨日期范围共享元数据，且持久化磁盘缓存脱敏并支持重启秒开', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'llm-usage-analytics-cache-'));
+  const cachePath = join(dir, 'analytics-cache-v1.json');
+  let clock = new Date(2026, 11, 2, 12, 0).getTime();
+  let sessionCalls = 0;
+  let metadataCalls = 0;
+
+  const fetchSessionReport = async ({ since }) => {
+    sessionCalls++;
+    return {
+      sessionReport: { entries: [entry(`s-${since}`, 'claude', 'sonnet', { input: 100 })] },
+      warnings: [],
+      processingTimeMs: 5,
+    };
+  };
+  const fetchMetadata = async () => {
+    metadataCalls++;
+    return {
+      rawSessions: [
+        { session_id: 's-2026-11-26', client: 'claude', workspace: '/Users/private/secret-repo', workspace_label: 'secret-repo', created_at: DEC_1_10 - 60000, last_active: DEC_1_10, title: '主会话' },
+        { session_id: 's-2026-11-19', client: 'claude', workspace: '/Users/private/secret-repo', workspace_label: 'secret-repo', created_at: DEC_1_10 - 60000, last_active: DEC_1_10, title: '对比会话' },
+      ],
+      workspaceReport: { entries: [{ workspaceKey: '/Users/private/secret-repo', workspaceLabel: 'secret-repo' }] },
+      warnings: [],
+      processingTimeMs: 5,
+    };
+  };
+
+  const first = createAnalyticsService({
+    fetchSessionReport, fetchMetadata, cachePath, now: () => clock, ttlMs: 1000,
+  });
+  const a = await first.get({ since: '2026-11-26', until: '2026-12-02' });
+  const b = await first.get({ since: '2026-11-19', until: '2026-11-25' });
+  assert.equal(sessionCalls, 2);
+  assert.equal(metadataCalls, 1, '切换日期范围应复用同一份元数据缓存');
+  assert.equal(a.entries[0].workspace.label, 'secret-repo');
+  assert.equal(b.entries[0].workspace.label, 'secret-repo');
+  first.close();
+
+  assert.equal(statSync(cachePath).mode & 0o777, 0o600, '磁盘缓存权限必须是 0600');
+  const rawDisk = readFileSync(cachePath, 'utf-8');
+  assert.equal(rawDisk.includes('/Users/private'), false, '磁盘缓存绝不能落盘原始绝对路径');
+  assert.equal(JSON.parse(rawDisk).metadata.byId, undefined, '磁盘缓存只持久化 byComposite，不重复写 byId');
+
+  // 模拟重启服务：从磁盘缓存零扫描秒开
+  const restarted = createAnalyticsService({
+    fetchSessionReport, fetchMetadata, cachePath, now: () => clock, ttlMs: 1000,
+  });
+  const warm = await restarted.get({ since: '2026-11-26', until: '2026-12-02' });
+  assert.equal(warm.stale, false);
+  assert.equal(sessionCalls, 2, '重启命中新鲜磁盘缓存不应重新扫描');
+  assert.equal(metadataCalls, 1);
+
+  // 过期后走 SWR：立刻返回旧快照并后台刷新
+  clock += 1500;
+  const stale = await restarted.get({ since: '2026-11-26', until: '2026-12-02' });
+  assert.equal(stale.stale, true);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(sessionCalls, 3);
+  assert.equal(metadataCalls, 2);
+  restarted.close();
 });

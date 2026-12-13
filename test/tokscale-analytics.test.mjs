@@ -1,6 +1,11 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { fetchTokscaleAnalyticsReports } from '../src/tokscale.mjs';
+import {
+  fetchTokscaleAnalyticsReports,
+  fetchTokscaleMetadata,
+  fetchTokscaleSessionReport,
+  resolveTokscaleCommand,
+} from '../src/tokscale.mjs';
 
 const sessionReport = {
   entries: [{ sessionId: 'session-1', client: 'claude', model: 'sonnet', input: 10 }],
@@ -99,4 +104,32 @@ test('首个报告后中止不会再启动原始会话扫描', async () => {
     /中止/,
   );
   assert.equal(calls, 1);
+});
+
+test('原生二进制解析可用且拆分元数据查询并行执行', async () => {
+  const resolved = resolveTokscaleCommand();
+  assert.equal(typeof resolved.command, 'string');
+  assert.ok(resolved.command.length > 0);
+  assert.ok(Array.isArray(resolved.prefixArgs));
+
+  const seen = [];
+  const execFileImpl = async (_cmd, args) => {
+    seen.push(args.slice(1));
+    if (args[1] === 'report') return { stdout: JSON.stringify(rawSessions), stderr: '' };
+    if (args[1] === 'models') return { stdout: JSON.stringify(workspaceReport), stderr: '' };
+    if (args[1] === 'graph') return { stdout: JSON.stringify({ contributions: [{ date: '2026-12-02', totals: { tokens: 10, cost: 0, messages: 1 }, clients: [] }] }), stderr: '' };
+    if (args[1] === 'hourly') return { stdout: JSON.stringify({ entries: [{ hour: '2026-12-02 10:00', input: 10, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, messageCount: 1 }] }), stderr: '' };
+    return { stdout: JSON.stringify(sessionReport), stderr: '' };
+  };
+
+  const [session, meta] = await Promise.all([
+    fetchTokscaleSessionReport({ since: '2026-11-03', until: '2026-12-02', execFileImpl }),
+    fetchTokscaleMetadata({ execFileImpl }),
+  ]);
+  assert.deepEqual(session.sessionReport, sessionReport);
+  assert.equal(session.graphReport.contributions.length, 1);
+  assert.equal(session.hourlyReport.entries.length, 1);
+  assert.deepEqual(meta.rawSessions, rawSessions);
+  assert.deepEqual(meta.workspaceReport, workspaceReport);
+  assert.equal(seen.length, 5);
 });

@@ -1,7 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { proxyDispatcher } from '../utils.mjs';
+import { fetchJson, proxyDispatcher } from '../utils.mjs';
+import { isNonChatModel, nonChatSkipResult, probeOpenAiChat } from './model-probe.mjs';
+
+const XAI_API_BASE = 'https://api.x.ai';
 
 // Grok（xAI）SuperGrok 订阅额度查询。
 //
@@ -239,9 +242,54 @@ function windowLabel(resetsAt, nowSec) {
 
 // ── provider ──────────────────────────────────────────────
 
+function readGrokToken(config = {}) {
+  const authPath = config.auth_path || DEFAULT_AUTH_PATH;
+  if (!existsSync(authPath)) {
+    throw new Error(`未找到 Grok 登录态（${authPath}）。${LOGIN_HINT}`);
+  }
+  const { token, status, message } = parseGrokAuth(readFileSync(authPath, 'utf8'));
+  if (!token) throw new Error(message);
+  return { token, expiredMessage: status === 'expired' ? message : null };
+}
+
 export default {
   name: 'Grok',
   color: '\x1b[36m',
+
+  async listModels(config = {}, { signal } = {}) {
+    const { token } = readGrokToken(config);
+    const baseUrl = (config.base_url || XAI_API_BASE).replace(/\/$/, '');
+    const data = await fetchJson(`${baseUrl}/v1/models`, {
+      headers: { Authorization: `Bearer ${token}` },
+      dispatcher: proxyDispatcher,
+      ...(signal ? { signal } : {}),
+    });
+    const items = Array.isArray(data) ? data : data?.data || data?.models || [];
+    return {
+      models: items.map(item => {
+        const caps = [];
+        if (typeof item?.id === 'string' && /reasoning/i.test(item.id) && !/non-reasoning/i.test(item.id)) caps.push('推理');
+        if (typeof item?.id === 'string' && /image/i.test(item.id)) caps.push('图像生成');
+        if (typeof item?.id === 'string' && /video/i.test(item.id)) caps.push('视频生成');
+        return { id: item?.id, name: item?.name || item?.id, capabilities: caps };
+      }),
+      meta: '渠道返回',
+    };
+  },
+
+  async probeModel(config = {}, modelId, { signal, fetchImpl } = {}) {
+    const { token } = readGrokToken(config);
+    if (isNonChatModel(modelId)) return nonChatSkipResult(modelId);
+    const baseUrl = (config.base_url || XAI_API_BASE).replace(/\/$/, '');
+    return probeOpenAiChat({
+      url: `${baseUrl}/v1/chat/completions`,
+      headers: { Authorization: `Bearer ${token}` },
+      model: modelId,
+      dispatcher: proxyDispatcher,
+      signal,
+      fetchImpl,
+    });
+  },
 
   async fetch(config, { fetchImpl = globalThis.fetch.bind(globalThis), now = Date.now } = {}) {
     const authPath = config.auth_path || DEFAULT_AUTH_PATH;

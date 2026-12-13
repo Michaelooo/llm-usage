@@ -111,22 +111,69 @@ export function summarizeAnalyticsEntries(entries) {
   };
 }
 
-export function buildAnalyticsTrend(entries, range) {
+export function buildAnalyticsTrend(entries, range, { dailyBuckets = null, filters = {} } = {}) {
   const start = new Date(`${range.since}T00:00:00`);
   const end = new Date(`${range.until}T00:00:00`);
   const days = [];
+  const dayByDate = new Map();
   const dayStarts = [];
   const dayEnds = [];
   for (const date = new Date(start); date <= end; date.setDate(date.getDate() + 1)) {
     const startMs = date.getTime();
     const next = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
-    days.push({ date: localDayKey(startMs), tokens: 0, cost: 0, messages: 0, sessionIds: new Set() });
+    const key = localDayKey(startMs);
+    const dayObj = { date: key, tokens: 0, cost: 0, messages: 0, sessionIds: new Set() };
+    days.push(dayObj);
+    dayByDate.set(key, dayObj);
     dayStarts.push(startMs);
     dayEnds.push(next.getTime());
   }
   const dayCount = days.length;
   const firstStart = dayCount > 0 ? dayStarts[0] : 0;
   const lastEnd = dayCount > 0 ? dayEnds[dayCount - 1] : 0;
+
+  const clientFilter = filters.client || 'all';
+  const modelFilter = filters.model || 'all';
+  const workspaceFilter = filters.workspace || 'all';
+
+  // 未按项目筛选且具备按真实消息日期分桶的 graph 数据时，严格按消息发生日期聚合，确保与终端今日口径完全一致
+  if (Array.isArray(dailyBuckets) && workspaceFilter === 'all') {
+    for (const entry of entries) {
+      const ts = entry.lastActive;
+      if (dayCount > 0 && ts !== null && ts >= firstStart && ts < lastEnd) {
+        let idx = Math.floor((ts - firstStart) / 86_400_000);
+        if (idx >= dayCount) idx = dayCount - 1;
+        if (idx < 0) idx = 0;
+        while (idx > 0 && ts < dayStarts[idx]) idx -= 1;
+        while (idx + 1 < dayCount && ts >= dayEnds[idx]) idx += 1;
+        if (ts >= dayStarts[idx] && ts < dayEnds[idx]) days[idx].sessionIds.add(sessionKey(entry));
+      }
+    }
+    const needBreakdown = clientFilter !== 'all' || modelFilter !== 'all';
+    for (const bucket of dailyBuckets) {
+      const target = dayByDate.get(bucket.date);
+      if (!target) continue;
+      if (!needBreakdown) {
+        target.tokens += bucket.tokens;
+        target.cost += bucket.cost;
+        target.messages += bucket.messages;
+      } else {
+        for (const item of bucket.breakdown || []) {
+          if (clientFilter !== 'all' && item.client !== clientFilter) continue;
+          if (modelFilter !== 'all' && item.model !== modelFilter) continue;
+          target.tokens += item.tokens;
+          target.cost += item.cost;
+          target.messages += item.messages;
+        }
+      }
+    }
+    return {
+      days: days.map(({ sessionIds, ...day }) => ({ ...day, sessions: sessionIds.size })),
+      unattributedTokens: 0,
+      unattributedCost: 0,
+      mode: 'message-time',
+    };
+  }
 
   let unattributedTokens = 0, unattributedCost = 0;
   for (const entry of entries) {
@@ -155,10 +202,29 @@ export function buildAnalyticsTrend(entries, range) {
     days: days.map(({ sessionIds, ...day }) => ({ ...day, sessions: sessionIds.size })),
     unattributedTokens,
     unattributedCost,
+    mode: 'session-last-active',
   };
 }
 
-export function buildAnalyticsHours(entries) {
+export function buildAnalyticsHours(entries, { hourlyBuckets = null, filters = {} } = {}) {
+  const clientFilter = filters.client || 'all';
+  const modelFilter = filters.model || 'all';
+  const workspaceFilter = filters.workspace || 'all';
+
+  if (Array.isArray(hourlyBuckets) && clientFilter === 'all' && modelFilter === 'all' && workspaceFilter === 'all') {
+    const hours = Array.from({ length: 24 }, (_, hour) => {
+      const bucket = hourlyBuckets[hour] || {};
+      return {
+        hour,
+        tokens: Number.isFinite(bucket.tokens) ? bucket.tokens : 0,
+        cost: Number.isFinite(bucket.cost) ? bucket.cost : 0,
+        messages: Number.isFinite(bucket.messages) ? bucket.messages : 0,
+        sessions: 0,
+      };
+    });
+    return { hours, unattributedTokens: 0, unattributedCost: 0, mode: 'message-time' };
+  }
+
   const hours = Array.from({ length: 24 }, (_, hour) => ({ hour, tokens: 0, cost: 0, messages: 0, sessionIds: new Set() }));
   let unattributedTokens = 0, unattributedCost = 0;
   const reusableDate = new Date(0);
@@ -201,6 +267,7 @@ export function buildAnalyticsHours(entries) {
     hours: hours.map(({ sessionIds, ...hour }) => ({ ...hour, sessions: sessionIds.size })),
     unattributedTokens,
     unattributedCost,
+    mode: 'session-last-active',
   };
 }
 
