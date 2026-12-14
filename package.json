@@ -1,6 +1,6 @@
 {
   "name": "@michaelooo/llm-usage",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "终端里的 LLM 额度与本地 Token 用量看板",
   "type": "module",
   "homepage": "https://michaelooo.github.io/llm-usage/",
