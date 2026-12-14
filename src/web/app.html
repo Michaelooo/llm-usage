@@ -160,6 +160,146 @@ input.bad { border-color: var(--danger); background: var(--danger-soft); }
 .banner-box ul { margin: 6px 0 0; padding-left: 18px; }
 .banner-box li { margin-top: 3px; }
 
+.discover-onboarding {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+}
+.discover-onboarding[hidden],
+.discover-panel[hidden] { display: none; }
+.discover-onboarding-copy { font-size: 13px; color: var(--ink-2); }
+.discover-onboarding-copy strong { color: var(--ink); font-weight: 600; margin-right: 6px; }
+
+.discover-panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+.discover-head {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line-soft);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.discover-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+  color: var(--ink);
+}
+.discover-title:focus { outline: none; }
+.discover-title:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; border-radius: 4px; }
+.discover-summary { font-size: 12px; color: var(--ink-3); }
+.discover-controls {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.discover-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 30px;
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.discover-body { padding: 12px 16px 14px; }
+.discover-loading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.discover-progress {
+  width: 120px;
+  height: 6px;
+  accent-color: var(--accent-strong);
+}
+.discover-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.discover-item {
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+.discover-item-label {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 10px 12px;
+  min-block-size: 44px;
+  cursor: pointer;
+}
+.discover-item-disabled .discover-item-label {
+  cursor: default;
+  opacity: 0.78;
+}
+.discover-item-check {
+  margin-top: 2px;
+  accent-color: var(--accent-strong);
+}
+.discover-item-main { min-width: 0; display: grid; gap: 4px; }
+.discover-item-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.discover-item-name { font-size: 13px; font-weight: 600; color: var(--ink); }
+.discover-item-preview { font-size: 12px; color: var(--good); font-family: var(--mono); }
+.discover-item-err { font-size: 12px; color: var(--danger); }
+.discover-item-meta {
+  font-size: 12px;
+  color: var(--ink-3);
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+.discover-footnote {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--ink-3);
+  line-height: 1.5;
+}
+.discover-footer {
+  padding: 10px 16px;
+  border-top: 1px solid var(--line-soft);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: var(--surface);
+}
+.discover-footer-note { font-size: 12px; color: var(--ink-3); }
+.discover-footer-warn { font-size: 12px; color: var(--warning); font-weight: 500; }
+
+@media (pointer: coarse) {
+  .discover-toggle,
+  .switch { min-block-size: 40px; }
+}
+
 .addbar {
   display: flex;
   gap: 8px;
@@ -251,9 +391,19 @@ input.bad { border-color: var(--danger); background: var(--danger-soft); }
       <p class="page-subtitle mono" id="config-path">正在读取配置路径…</p>
     </div>
     <div class="heading-actions">
+      <button type="button" class="button sm" id="scan-providers">扫描可用渠道</button>
       <button type="button" class="button sm" id="toggle-all-cards">展开全部渠道</button>
     </div>
   </section>
+
+  <section id="discover-onboarding" class="discover-onboarding" hidden>
+    <div class="discover-onboarding-copy">
+      <strong>尚未启用任何渠道</strong>可一键扫描本机官方 CLI 与工具配置，勾选后直接添加。
+    </div>
+    <button type="button" class="button primary sm" id="discover-onboarding-btn">扫描可用渠道</button>
+  </section>
+
+  <section id="discover-panel" class="discover-panel" aria-labelledby="discover-heading" hidden></section>
 
   <nav class="toc" id="provider-toc" aria-label="快速跳转到渠道"></nav>
   <div id="banner" class="banner-box" role="alert" aria-live="assertive"></div>
@@ -284,12 +434,26 @@ const banner = document.getElementById('banner');
 const statusText = document.getElementById('status');
 const dirtyBadge = document.getElementById('dirty-badge');
 const toggleAllBtn = document.getElementById('toggle-all-cards');
+const scanBtn = document.getElementById('scan-providers');
+const onboardingBox = document.getElementById('discover-onboarding');
+const onboardingBtn = document.getElementById('discover-onboarding-btn');
+const discoverPanel = document.getElementById('discover-panel');
 
 let view = null;
 let dirty = false;
 let nodesByPath = {};
 let idSeq = 0;
 const testResults = new WeakMap();
+const discoverState = {
+  open: false,
+  loading: false,
+  applying: false,
+  verify: true,
+  result: null,
+  error: null,
+  selected: new Set(),
+  abortController: null,
+};
 
 async function api(path, options = {}) {
   const headers = { 'X-Auth-Token': TOKEN };
@@ -318,11 +482,13 @@ function markDirty() {
   if (dirty) return;
   dirty = true;
   dirtyBadge.hidden = false;
+  if (discoverState.open) renderDiscoverPanel();
 }
 
 function clearDirty() {
   dirty = false;
   dirtyBadge.hidden = true;
+  if (discoverState.open) renderDiscoverPanel();
 }
 
 window.addEventListener('beforeunload', event => {
@@ -333,10 +499,11 @@ window.addEventListener('beforeunload', event => {
 
 function setBanner(kind, title, items) {
   banner.className = `banner-box show ${kind}`;
-  banner.replaceChildren(
-    el('strong', { text: title }),
-    items?.length ? el('ul', {}, items.map(item => el('li', { text: item }))) : null,
-  );
+  const children = [el('strong', { text: title })];
+  if (items?.length) {
+    children.push(el('ul', {}, items.map(item => el('li', { text: item }))));
+  }
+  banner.replaceChildren(...children);
 }
 
 function clearBanner() {
@@ -821,16 +988,271 @@ function markErrors(errors) {
   }
 }
 
-async function load() {
-  const response = await api('/api/config');
-  if (!response.ok) {
-    setBanner('err', response.data.error || '读取配置失败', []);
+function updateOnboardingHint() {
+  if (!view) return;
+  const hasEnabled = view.providers.some(item => item.enabled);
+  onboardingBox.hidden = hasEnabled || discoverState.open;
+  scanBtn.className = 'button sm';
+}
+
+function isSelectableCandidate(item) {
+  return !item.alreadyEnabled && item.secretMode !== 'env';
+}
+
+function secretModeNote(item) {
+  if (item.secretMode === 'native') return '直接读取本地凭据（不存密钥）';
+  if (item.secretMode === 'env') return '通过环境变量生效（不写入文件）';
+  const maskPrefix = item.maskedCredential ? `${item.maskedCredential} · ` : '';
+  if (item.alreadyEnabled) return `${maskPrefix}已在 config.yaml 中启用`;
+  return `${maskPrefix}勾选后写入 config.yaml`;
+}
+
+function candidateStatusBadge(item) {
+  if (item.alreadyEnabled) {
+    return el('span', { class: 'badge good', text: item.secretMode === 'env' ? '环境变量生效' : '已启用' });
+  }
+  if (item.status === 'ready') return el('span', { class: 'badge good', text: '可用' });
+  if (item.status === 'unverified') return el('span', { class: 'badge', text: '已发现' });
+  return el('span', { class: 'badge warn', text: '暂不可用' });
+}
+
+function renderDiscoverPanel({ focusHeading = false } = {}) {
+  discoverPanel.hidden = !discoverState.open;
+  discoverPanel.setAttribute('aria-busy', String(discoverState.loading || discoverState.applying));
+  updateOnboardingHint();
+  if (!discoverState.open) {
+    discoverPanel.replaceChildren();
     return;
   }
-  view = response.data;
+
+  const summaryText = (() => {
+    if (discoverState.loading) return discoverState.verify ? '正在扫描本机官方配置并联网验活…' : '正在扫描本机官方配置…';
+    if (discoverState.error) return discoverState.error;
+    if (!discoverState.result) return '';
+    const { candidates = [], durationMs = 0, verified } = discoverState.result;
+    const readyCount = candidates.filter(c => c.status === 'ready' && isSelectableCandidate(c)).length;
+    const failedCount = candidates.filter(c => c.status === 'failed' && isSelectableCandidate(c)).length;
+    const sec = (durationMs / 1000).toFixed(1);
+    if (!verified) return `本地发现 ${candidates.length} 项（未联网验活 · ${sec}s）`;
+    return `发现 ${readyCount} 个可用，${failedCount} 个暂不可用（耗时 ${sec}s）`;
+  })();
+
+  const localOnlyId = 'discover-local-only';
+  const localOnlyCheckbox = el('input', {
+    id: localOnlyId,
+    type: 'checkbox',
+    ...(discoverState.verify ? {} : { checked: true }),
+    disabled: discoverState.loading || discoverState.applying,
+    onchange: event => {
+      discoverState.verify = !event.target.checked;
+      void runDiscover({ focusHeading: false });
+    },
+  });
+
+  const heading = el('h2', { id: 'discover-heading', class: 'discover-title', tabindex: '-1', text: '本机官方渠道扫描' });
+  const head = el('div', { class: 'discover-head' },
+    heading,
+    el('span', {
+      class: 'discover-summary',
+      ...(discoverState.loading ? {} : { role: 'status', 'aria-live': 'polite' }),
+      text: summaryText,
+    }),
+    el('div', { class: 'discover-controls' },
+      el('label', { class: 'discover-toggle', for: localOnlyId }, localOnlyCheckbox, '仅扫本地'),
+      el('button', {
+        type: 'button',
+        class: 'button subtle sm',
+        disabled: discoverState.loading || discoverState.applying,
+        text: '重新扫描',
+        onclick: () => { void runDiscover({ focusHeading: false }); },
+      }),
+      el('button', {
+        type: 'button',
+        class: 'button subtle sm',
+        disabled: discoverState.applying,
+        text: '关闭',
+        onclick: closeDiscoverPanel,
+      }),
+    ),
+  );
+
+  const bodyNodes = [];
+  if (discoverState.loading) {
+    bodyNodes.push(el('div', { class: 'discover-loading' },
+      el('progress', { class: 'discover-progress', 'aria-label': '正在扫描本机官方凭据' }),
+      el('span', { text: discoverState.verify ? '并行检查官方 CLI 凭据、环境变量与常见工具配置（单渠道 8 秒超时）…' : '正在读取本机官方配置路径…' }),
+    ));
+  } else if (discoverState.error) {
+    bodyNodes.push(el('div', { class: 'discover-item-err', text: discoverState.error }));
+  } else if (discoverState.result) {
+    const { candidates = [], missing = [], configuredOnly = [] } = discoverState.result;
+    if (candidates.length === 0) {
+      bodyNodes.push(el('div', { class: 'discover-footnote', text: '未在本机官方 CLI / 工具路径或环境变量中检测到凭据，可直接在下方卡片手动填写。' }));
+    } else {
+      const items = candidates.map(item => {
+        const selectable = isSelectableCandidate(item);
+        const checkboxId = `disc-${item.id}`;
+        const metaId = `${checkboxId}-meta`;
+        const checked = selectable && discoverState.selected.has(item.id);
+        const checkbox = el('input', {
+          id: checkboxId,
+          type: 'checkbox',
+          class: 'discover-item-check',
+          'aria-describedby': metaId,
+          ...(checked ? { checked: true } : {}),
+          disabled: !selectable || discoverState.applying,
+          onchange: event => {
+            if (event.target.checked) discoverState.selected.add(item.id);
+            else discoverState.selected.delete(item.id);
+            renderDiscoverPanel();
+          },
+        });
+        const targetHint = item.willCreateNewInstance
+          ? ` · 将新增账号 ${item.suggestedName}（保留已有 Key）`
+          : (item.alreadyConfigured && !item.alreadyEnabled ? ` · 将启用已有配置 ${item.configuredName}` : '');
+        return el('li', { class: `discover-item${selectable ? '' : ' discover-item-disabled'}` },
+          el('label', { class: 'discover-item-label', for: checkboxId },
+            checkbox,
+            el('div', { class: 'discover-item-main' },
+              el('div', { class: 'discover-item-top' },
+                el('span', { class: 'discover-item-name', text: item.typeName }),
+                candidateStatusBadge(item),
+                item.preview ? el('span', { class: 'discover-item-preview', text: item.preview }) : null,
+                item.error ? el('span', { class: 'discover-item-err', text: item.error }) : null,
+              ),
+              el('div', {
+                id: metaId,
+                class: 'discover-item-meta',
+                text: `来源：${item.source} · ${secretModeNote(item)}${targetHint}`,
+              }),
+            ),
+          ),
+        );
+      });
+      bodyNodes.push(el('ul', { class: 'discover-list' }, items));
+    }
+
+    if (configuredOnly.length > 0) {
+      bodyNodes.push(el('div', {
+        class: 'discover-footnote',
+        text: `已在 config.yaml 启用（手工配置）：${configuredOnly.map(c => `${c.typeName} (${c.name})`).join('、')}`,
+      }));
+    }
+    if (missing.length > 0) {
+      bodyNodes.push(el('div', {
+        class: 'discover-footnote',
+        text: `未检测到凭据：${missing.map(m => m.typeName).join('、')}（可在下方卡片手动配置或登录）`,
+      }));
+    }
+  }
+
+  const selectableCount = discoverState.selected.size;
+  const footer = !discoverState.loading && discoverState.result && discoverState.result.candidates.some(isSelectableCandidate)
+    ? el('div', { class: 'discover-footer' },
+        el('button', {
+          type: 'button',
+          class: 'button primary sm',
+          id: 'discover-apply',
+          disabled: selectableCount === 0 || dirty || discoverState.applying,
+          text: discoverState.applying ? '写入中…' : `添加已选渠道 (${selectableCount})`,
+          onclick: () => { void applySelectedDiscover(); },
+        }),
+        dirty
+          ? el('span', { class: 'discover-footer-warn', text: '当前表单有未保存修改，请先保存或刷新页面后再应用扫描结果' })
+          : el('span', { class: 'discover-footer-note', text: '仅写入勾选的渠道，落盘前自动备份现有 config.yaml' }),
+      )
+    : null;
+
+  discoverPanel.replaceChildren(...[head, el('div', { class: 'discover-body' }, bodyNodes), footer].filter(Boolean));
+  if (focusHeading) heading.focus();
+}
+
+function closeDiscoverPanel() {
+  if (discoverState.abortController) {
+    discoverState.abortController.abort();
+    discoverState.abortController = null;
+  }
+  discoverState.open = false;
+  discoverState.loading = false;
+  renderDiscoverPanel();
+  scanBtn.focus();
+}
+
+async function runDiscover({ focusHeading = true } = {}) {
+  if (discoverState.abortController) discoverState.abortController.abort();
+  const controller = new AbortController();
+  discoverState.abortController = controller;
+  discoverState.open = true;
+  discoverState.loading = true;
+  discoverState.error = null;
+  renderDiscoverPanel({ focusHeading: false });
+
+  try {
+    const response = await api('/api/discover', {
+      method: 'POST',
+      body: JSON.stringify({ verify: discoverState.verify }),
+      signal: controller.signal,
+    });
+    if (discoverState.abortController !== controller) return;
+    discoverState.loading = false;
+    if (!response.ok) {
+      discoverState.result = null;
+      discoverState.error = response.data?.error || '扫描失败，请重试';
+      renderDiscoverPanel({ focusHeading });
+      return;
+    }
+    discoverState.result = response.data;
+    discoverState.selected = new Set(
+      (response.data.candidates || [])
+        .filter(item => isSelectableCandidate(item) && (item.status === 'ready' || (!response.data.verified && item.status === 'unverified')))
+        .map(item => item.id),
+    );
+    renderDiscoverPanel({ focusHeading });
+  } catch (error) {
+    if (error?.name === 'AbortError') return;
+    discoverState.loading = false;
+    discoverState.result = null;
+    discoverState.error = error?.message || '扫描请求失败';
+    renderDiscoverPanel({ focusHeading });
+  } finally {
+    if (discoverState.abortController === controller) discoverState.abortController = null;
+  }
+}
+
+async function applySelectedDiscover() {
+  if (dirty || discoverState.applying || !discoverState.result?.scanId || discoverState.selected.size === 0) return;
+  discoverState.applying = true;
+  renderDiscoverPanel();
+  const response = await api('/api/discover/apply', {
+    method: 'POST',
+    body: JSON.stringify({ scanId: discoverState.result.scanId, ids: [...discoverState.selected] }),
+  });
+  discoverState.applying = false;
+
+  if (!response.ok || !response.data?.ok) {
+    discoverState.error = response.data?.error || '写入失败，请重新扫描';
+    renderDiscoverPanel();
+    return;
+  }
+
+  const appliedList = response.data.applied || [];
+  const expandNames = new Set(appliedList.map(item => item.name));
+  discoverState.open = false;
+  discoverState.result = null;
+  discoverState.selected.clear();
+  applyConfigView(response.data.configView, { expandNames });
+  const backup = response.data.backupPath ? `（旧文件已备份至 ${response.data.backupPath}）` : '';
+  const summary = appliedList.map(item => item.createdInstance ? `${item.typeName} (${item.name})` : item.typeName).join('、');
+  setStatus('ok', '已添加渠道，运行中的 watch 会自动重载');
+  setBanner('ok', `已启用 ${appliedList.length} 个渠道：${summary}${backup}`, []);
+  scanBtn.focus();
+}
+
+function applyConfigView(nextView, { expandNames = new Set() } = {}) {
+  view = nextView;
   for (const provider of view.providers) {
     provider.originalName = provider.name;
-    provider._expanded = provider.enabled;
+    provider._expanded = provider.enabled || expandNames.has(provider.name);
     for (const field of provider.fields) {
       field.cleared = false;
       field._revealed = false;
@@ -840,7 +1262,20 @@ async function load() {
   clearDirty();
   clearBanner();
   render();
+  renderDiscoverPanel();
 }
+
+async function load() {
+  const response = await api('/api/config');
+  if (!response.ok) {
+    setBanner('err', response.data.error || '读取配置失败', []);
+    return;
+  }
+  applyConfigView(response.data);
+}
+
+scanBtn.addEventListener('click', () => { void runDiscover({ focusHeading: true }); });
+onboardingBtn.addEventListener('click', () => { void runDiscover({ focusHeading: true }); });
 
 toggleAllBtn.addEventListener('click', () => {
   if (!view) return;

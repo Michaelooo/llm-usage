@@ -9,12 +9,13 @@
 ## 特性
 
 - **5 个公网 Provider**：支持 Kimi Coding、GLM Coding Pro、Codex（ChatGPT Plus）、Claude Code（Pro/Max）和 Grok（SuperGrok），按需启用
+- **官方凭据自动扫描与一键添加（`llm-usage discover` / `--setup` / Web `/config`）**：仅读取各家官方 CLI 与常见 AI 工具标准路径（Claude Code Keychain / `settings.json`、Codex `auth.json` / `config.toml`、Grok `auth.json`、Kimi CLI `~/.kimi/config.toml`、OpenCode `opencode.json(c)` / `auth.json` 及官方环境变量），并发联网验活并展示实时额度预览；原生凭据不复制密钥、环境变量密钥不落盘、内置槽位已有不同 Key 时自动分配额外实例名，避免覆盖手工配置
 - **顶部「工作日进度」**：周一零点到周五 24:00 已过时间占 5 个工作日的比例（周末固定 100%），终端内提供 140ms 流光渐变动效，矮屏自动合并成一行
 - **`--watch` 实时看板与历史趋势**：原地重绘、Emoji 刷新动画、相对上一轮的变化量（delta）、刷新期间保留旧数据；支持 `←/→` 或 `1-4` 切换「今日 / 近7天 / 本月 / 今年」按 Token 口径统计，`↑/↓` 逐日下钻
 - **Tokscale 资源分析工作台、模型目录与配置面板（`llm-usage web`）**：
   - `/` 为本地离线 Tokscale 资源分析工作台：支持今日 / 7 天 / 30 天 / 自定义范围、客户端 / 项目 / 模型联动筛选、按真实消息日期与小时精确分桶（与终端今日汇总完全一致）、项目/模型排行折叠与排序、会话下钻与 CSV 导出；内置脱敏磁盘 SWR 缓存、启动预热与 gzip / ETag 响应，重启秒开
   - `/models?t=...` 为模型目录与连通性探测页：支持全部 5 个公网渠道实时拉取可用模型（同渠道多账号按 `(type, base_url)` 自动去重、一键复制模型 ID），支持单个、多选与全量分批流式探测模型连通性（首包即断开、自动跳过图像/视频生成模型），并与近 7 天本机 Tokscale 会话日志中的实际调用模型对照
-  - `/config?t=...` 为统一克制工程风的配置面板：顶部渠道快速跳转、未启用渠道默认折叠、密钥双向显隐、未保存修改提醒、清除/删除内联二次确认、单渠道实时测速与环境变量覆盖提示，三页共享明暗主题与响应式顶栏导航
+  - `/config?t=...` 为统一克制工程风的配置面板：顶部支持「扫描可用渠道」一键发现并勾选添加本机官方凭据（原始 Key 仅留服务端临时缓存，不返回浏览器）、顶部渠道快速跳转、未启用渠道默认折叠、密钥双向显隐、未保存修改提醒、清除/删除内联二次确认、单渠道实时测速与环境变量覆盖提示，三页共享明暗主题与响应式顶栏导航
 - **配置热重载**：`config.yaml` 改动后，正在运行的 `--watch` 自动重载（约 2 秒内），无需重启
 - **同 Provider 多账号实例**：通过 `type` 与 `label` 为同一个实现配置多个独立账号
 - **版本检查与自更新（`--update`）**：交互模式下按天检查公共 npm 更新，支持 `--update` 原地安全升级（含内置 `@tokscale/cli` 依赖升级与冒烟校验，保留配置文件与本地历史数据）
@@ -162,8 +163,12 @@ llm-usage --update
 # 查看配置文件路径
 llm-usage --config
 
-# 交互式配置 provider（保留已填 Key）
+# 交互式配置 provider（自动扫描本机官方凭据并验活，保留已填 Key）
 llm-usage --setup
+
+# 只读扫描本机官方 Provider 凭据并验证可用性（支持 --no-verify 离线快扫 / --json 脱敏输出）
+llm-usage discover
+llm-usage discover --no-verify --json
 
 # 列出内置 provider
 llm-usage --list-providers

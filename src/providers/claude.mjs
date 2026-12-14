@@ -11,22 +11,33 @@ const USAGE_URL = `${DEFAULT_API_BASE}/api/oauth/usage`;
 const CREDENTIALS_FILE = join(homedir(), '.claude/.credentials.json');
 const OAUTH_BETA = 'oauth-2025-04-20';
 
-// 读 OAuth accessToken：优先 macOS Keychain（新版 CC 存这里），兜底老版本 .credentials.json
-export function readAccessToken(run = execSync, username = userInfo().username) {
+// 读 OAuth accessToken 并标明命中来源：优先 macOS Keychain（新版 CC 存这里），兜底老版本 .credentials.json
+export function readAccessTokenWithSource(
+  run = execSync,
+  username = userInfo().username,
+  credentialsFile = CREDENTIALS_FILE,
+) {
+  if (process.platform === 'darwin' || run !== execSync) {
+    try {
+      const raw = run(`/usr/bin/security find-generic-password -a "${username}" -s "${KEYCHAIN_SERVICE}" -w`, {
+        encoding: 'utf8',
+        timeout: 3000,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      }).trim();
+      const token = JSON.parse(raw)?.claudeAiOauth?.accessToken;
+      if (token) return { token, source: 'keychain' };
+    } catch {}
+  }
   try {
-    const raw = run(`/usr/bin/security find-generic-password -a "${username}" -s "${KEYCHAIN_SERVICE}" -w`, {
-      encoding: 'utf8',
-      timeout: 3000,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    }).trim();
-    const token = JSON.parse(raw)?.claudeAiOauth?.accessToken;
-    if (token) return token;
-  } catch {}
-  try {
-    const creds = JSON.parse(readFileSync(CREDENTIALS_FILE, 'utf8'));
-    return creds?.claudeAiOauth?.accessToken || null;
+    const creds = JSON.parse(readFileSync(credentialsFile, 'utf8'));
+    const token = creds?.claudeAiOauth?.accessToken;
+    if (token) return { token, source: 'file', path: credentialsFile };
   } catch {}
   return null;
+}
+
+export function readAccessToken(run = execSync, username = userInfo().username) {
+  return readAccessTokenWithSource(run, username)?.token || null;
 }
 
 function claudeHeaders(token) {

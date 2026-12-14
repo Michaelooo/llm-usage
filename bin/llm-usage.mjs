@@ -15,7 +15,7 @@ import {
 } from '../src/renderer.mjs';
 import { fetchTodayTokenUsage, fetchUsageHistory, runTokscale } from '../src/tokscale.mjs';
 import { createLoadingIndicator } from '../src/progress.mjs';
-import { redactSecrets, oneLine, COLORS, DIM, RESET } from '../src/utils.mjs';
+import { redactSecrets, oneLine, visualPadEnd, COLORS, BOLD, DIM, RESET } from '../src/utils.mjs';
 import { canRunInteractiveSetup } from '../src/runtime.mjs';
 import { WEEK_TRACK_FRAME_MS } from '../src/week.mjs';
 import {
@@ -47,8 +47,20 @@ function parseArgs(argv) {
     webCommand: false,
     webPort: 0,
     webOpen: true,
+    discoverCommand: false,
+    discoverVerify: true,
     update: false,
   };
+
+  if (argv[0] === 'discover') {
+    args.discoverCommand = true;
+    for (let i = 1; i < argv.length; i++) {
+      if (argv[i] === '--no-verify') args.discoverVerify = false;
+      else if (argv[i] === '--json' || argv[i] === '-j') args.json = true;
+      else if (argv[i] === '--help' || argv[i] === '-h') args.help = true;
+    }
+    return args;
+  }
 
   if (argv[0] === 'token') {
     args.tokenCommand = true;
@@ -112,6 +124,7 @@ function printHelp() {
 子命令:
   token                   查看本机 Token 消耗；其余参数交给 Tokscale
   web [--port N]          打开本地资源分析工作台与配置面板（--no-open 只打印地址，不拉起浏览器）
+  discover [--no-verify]  只读扫描本机官方 Provider 凭据并验证可用性（支持 --json）
 
 直接运行 llm-usage 时，会同时显示工作日进度、模型额度和今天的 Token 消耗。
 
@@ -326,6 +339,90 @@ function loadEnabledOrExit(args) {
     return null;
   }
   return { config, enabled };
+}
+
+async function runDiscoverCommand(args) {
+  const { discoverProviders } = await import('../src/discover.mjs');
+  const loading = createLoadingIndicator({
+    tasks: [args.discoverVerify ? '扫描并验活本机官方凭据' : '扫描本机官方凭据'],
+    disabled: args.json,
+  });
+  let result;
+  try {
+    result = await discoverProviders({ verify: args.discoverVerify });
+    loading.complete(args.discoverVerify ? '扫描并验活本机官方凭据' : '扫描本机官方凭据');
+  } catch (error) {
+    loading.fail(args.discoverVerify ? '扫描并验活本机官方凭据' : '扫描本机官方凭据');
+    loading.stop();
+    console.error(`\n扫描失败: ${redactSecrets(error?.message || error)}`);
+    process.exitCode = 1;
+    return;
+  }
+  loading.stop();
+
+  if (args.json) {
+    console.log(JSON.stringify({
+      scannedAt: result.scannedAt,
+      verified: result.verified,
+      durationMs: result.durationMs,
+      candidates: result.publicCandidates,
+      configuredOnly: result.configuredOnly,
+      missing: result.missing,
+    }, null, 2));
+    return;
+  }
+
+  const seconds = (result.durationMs / 1000).toFixed(2);
+  console.log(`\n${BOLD}扫描本机官方 Provider 凭据${RESET}${DIM}（耗时 ${seconds}s${result.verified ? '' : ' · 未联网验活'}）${RESET}`);
+
+  const candidates = result.publicCandidates;
+  const available = candidates.filter(c => !c.alreadyEnabled && (c.status === 'ready' || c.status === 'unverified'));
+  const enabled = candidates.filter(c => c.alreadyEnabled);
+  const failed = candidates.filter(c => !c.alreadyEnabled && c.status === 'failed');
+
+  const printRow = (icon, color, item, detail) => {
+    const nameCol = visualPadEnd(item.typeName, 16);
+    const sourceCol = visualPadEnd(item.source, 38);
+    const extra = item.willCreateNewInstance ? `${DIM} [将新增 ${item.suggestedName}]${RESET}` : '';
+    console.log(`  ${color}${icon}${RESET} ${nameCol} ${DIM}${sourceCol}${RESET} ${detail}${extra}`);
+  };
+
+  if (available.length > 0) {
+    console.log(`\n  ${BOLD}${result.verified ? '可用（可一键添加）' : '已发现（未联网验活）'}${RESET}`);
+    for (const item of available) {
+      const detail = item.preview || (item.error ? `${COLORS.yellow}${item.error}${RESET}` : item.maskedCredential);
+      printRow('✓', COLORS.green, item, detail);
+    }
+  }
+
+  if (enabled.length > 0 || result.configuredOnly.length > 0) {
+    console.log(`\n  ${BOLD}已启用${RESET}`);
+    for (const item of enabled) {
+      const detail = item.preview || (item.error ? `${COLORS.yellow}${item.error}${RESET}` : '已生效');
+      printRow('·', COLORS.cyan, item, detail);
+    }
+    for (const item of result.configuredOnly) {
+      const nameCol = visualPadEnd(item.typeName, 16);
+      console.log(`  ${COLORS.cyan}·${RESET} ${nameCol} ${DIM}已在 config.yaml 启用（${item.name}）${RESET}`);
+    }
+  }
+
+  if (failed.length > 0) {
+    console.log(`\n  ${BOLD}已发现但暂不可用${RESET}`);
+    for (const item of failed) {
+      printRow('!', COLORS.yellow, item, item.error || '验活失败');
+    }
+  }
+
+  if (candidates.length === 0 && result.configuredOnly.length === 0) {
+    console.log(`\n  ${DIM}未在本机官方路径检测到已有凭据。${RESET}`);
+  }
+
+  if (result.missing.length > 0) {
+    console.log(`\n  ${DIM}未检测到凭据：${result.missing.map(m => m.typeName).join('、')}${RESET}`);
+  }
+
+  console.log(`\n${DIM}运行 llm-usage --setup 或 llm-usage web 选择并添加以上渠道。${RESET}\n`);
 }
 
 async function runWebCommand(args) {
@@ -552,6 +649,15 @@ async function main() {
 
   if (args.update) {
     await runUpdateCommand();
+    return;
+  }
+
+  if (args.discoverCommand) {
+    if (args.help) {
+      printHelp();
+      return;
+    }
+    await runDiscoverCommand(args);
     return;
   }
 

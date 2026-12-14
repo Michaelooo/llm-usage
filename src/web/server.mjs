@@ -21,6 +21,7 @@ import {
 import { redactSecrets } from '../utils.mjs';
 import { createAnalyticsService, defaultAnalyticsCachePath } from './analytics.mjs';
 import { createModelDirectoryService } from './models.mjs';
+import { applyDiscoveredCandidates, discoverProviders } from '../discover.mjs';
 import {
   applyFormToStored,
   buildConfigView,
@@ -37,6 +38,7 @@ const UI_CSS = new URL('./ui.css', import.meta.url);
 const UI_JS = new URL('./ui.js', import.meta.url);
 const MAX_BODY_BYTES = 1024 * 1024;
 const TEST_TIMEOUT_MS = 20000;
+const DISCOVER_CACHE_TTL_MS = 10 * 60 * 1000;
 const GZIP_MIN_BYTES = 1024;
 
 // 静态资源按需一次读盘并预压缩，避免每次 HTTP 请求同步 readFileSync
@@ -364,6 +366,127 @@ async function handleProbeModels(req, res, context) {
   }
 }
 
+async function handleDiscover(req, res, context) {
+  let body = {};
+  try {
+    const raw = await readBody(req);
+    body = raw.trim() ? JSON.parse(raw) : {};
+  } catch (error) {
+    sendJson(res, 400, { error: `请求体解析失败：${error.message}` }, req);
+    return;
+  }
+  const verify = body?.verify !== false;
+  const resolvedProviders = {};
+  for (const [type, provider] of Object.entries(PROVIDERS)) {
+    resolvedProviders[type] = context.providerOverrides[type]
+      ? { ...provider, ...context.providerOverrides[type] }
+      : provider;
+  }
+
+  const controller = new AbortController();
+  const onClose = () => {
+    if (!res.writableEnded) controller.abort();
+  };
+  res.once('close', onClose);
+  try {
+    const result = await discoverProviders({
+      configPath: context.configPath,
+      env: context.env,
+      providers: resolvedProviders,
+      verify,
+      signal: controller.signal,
+      ...(context.discoverOptions || {}),
+    });
+    if (res.writableEnded) return;
+    const scanId = randomBytes(16).toString('hex');
+    context.discoverCache = {
+      scanId,
+      createdAt: Date.now(),
+      candidatesById: new Map(result.candidates.map(item => [item.id, item])),
+    };
+    sendJson(res, 200, {
+      scanId,
+      scannedAt: result.scannedAt,
+      verified: result.verified,
+      durationMs: result.durationMs,
+      candidates: result.publicCandidates,
+      missing: result.missing,
+      configuredOnly: result.configuredOnly,
+    }, req);
+  } catch (error) {
+    if (res.writableEnded) return;
+    if (controller.signal.aborted || error?.name === 'AbortError') {
+      sendJson(res, 499, { error: '扫描已取消' }, req);
+      return;
+    }
+    sendJson(res, 500, { error: redactSecrets(error?.message || String(error)) }, req);
+  } finally {
+    res.off('close', onClose);
+  }
+}
+
+async function handleApplyDiscover(req, res, context) {
+  let body;
+  try {
+    body = JSON.parse(await readBody(req));
+  } catch (error) {
+    sendJson(res, 400, { error: `请求体解析失败：${error.message}` }, req);
+    return;
+  }
+
+  const cache = context.discoverCache;
+  if (!cache || body?.scanId !== cache.scanId || Date.now() - cache.createdAt > DISCOVER_CACHE_TTL_MS) {
+    sendJson(res, 400, { error: '扫描结果已过期，请重新扫描' }, req);
+    return;
+  }
+
+  const uniqueIds = Array.isArray(body?.ids)
+    ? [...new Set(body.ids.map(item => String(item ?? '').trim()).filter(Boolean))]
+    : [];
+  if (uniqueIds.length === 0) {
+    sendJson(res, 400, { error: '请至少选择一个要添加的渠道' }, req);
+    return;
+  }
+
+  const selected = [];
+  for (const id of uniqueIds) {
+    const candidate = cache.candidatesById.get(id);
+    if (!candidate) {
+      sendJson(res, 400, { error: `未找到扫描项 ${id}，请重新扫描` }, req);
+      return;
+    }
+    selected.push(candidate);
+  }
+
+  const stored = loadStoredConfig(context.configPath);
+  const { nextStored, applied, skippedEnv } = applyDiscoveredCandidates(stored, selected);
+  try {
+    resolveConfig(nextStored, {});
+  } catch (error) {
+    sendJson(res, 400, { error: error.message }, req);
+    return;
+  }
+
+  let backupPath = null;
+  if (applied.length > 0) {
+    if (existsSync(context.configPath)) {
+      backupPath = backupPathFor(context.configPath);
+      copyFileSync(context.configPath, backupPath);
+    }
+    saveStoredConfig(nextStored, context.configPath);
+  }
+
+  context.discoverCache = null;
+  const latestStored = loadStoredConfig(context.configPath);
+  sendJson(res, 200, {
+    ok: true,
+    applied,
+    skippedEnv,
+    backupPath,
+    configView: buildConfigView({ stored: latestStored, env: context.env, configPath: context.configPath }),
+  }, req);
+}
+
 async function handleAnalytics(req, res, url, context) {
   const refreshValue = url.searchParams.get('refresh') || '0';
   if (!['0', '1'].includes(refreshValue)) {
@@ -452,6 +575,10 @@ function createHandler(context) {
         handleGetSecret(res, url, context);
       } else if (req.method === 'POST' && url.pathname === '/api/config') {
         await handleSaveConfig(req, res, context);
+      } else if (req.method === 'POST' && url.pathname === '/api/discover') {
+        await handleDiscover(req, res, context);
+      } else if (req.method === 'POST' && url.pathname === '/api/discover/apply') {
+        await handleApplyDiscover(req, res, context);
       } else if (req.method === 'POST' && url.pathname === '/api/test') {
         await handleTestProvider(req, res, context);
       } else {
@@ -469,6 +596,7 @@ export function startWebServer({
   configPath = CONFIG_PATH,
   env = process.env,
   providerOverrides = {},
+  discoverOptions = null,
   analyticsService = null,
   analyticsCachePath = null,
   enableDiskCache = false,
@@ -487,6 +615,8 @@ export function startWebServer({
     configPath,
     env,
     providerOverrides,
+    discoverOptions,
+    discoverCache: null,
     analyticsService: resolvedAnalytics,
     modelDirectoryService: null,
   };
@@ -511,6 +641,7 @@ export function startWebServer({
         url: `http://${host}:${context.port}/?t=${context.token}`,
         close: () => {
           if (closePromise) return closePromise;
+          context.discoverCache = null;
           context.modelDirectoryService.close();
           context.analyticsService.close();
           closePromise = new Promise(done => server.close(done));

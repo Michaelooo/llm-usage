@@ -4,8 +4,9 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { loadStoredConfig, saveStoredConfig } from '../src/config.mjs';
 import { canRunInteractiveSetup } from '../src/runtime.mjs';
-import { mergeProviderConfig, retainUnmanagedProviders } from '../src/setup.mjs';
+import { buildSetupChoices, configureProviders, mergeProviderConfig, retainUnmanagedProviders } from '../src/setup.mjs';
 import { stripAnsi } from '../src/utils.mjs';
 
 const CLI_PATH = new URL('../bin/llm-usage.mjs', import.meta.url).pathname;
@@ -150,4 +151,87 @@ test('CLI 帮助与 provider 列表只暴露 5 个公网 provider 及通用命�
   const list = spawnSync(process.execPath, [CLI_PATH, '--list-providers'], { encoding: 'utf8' });
   assert.equal(list.status, 0);
   assert.deepEqual(list.stdout.trim().split('\n'), ['kimi', 'glm', 'codex', 'claude', 'grok']);
+  assert.match(help.stdout, /discover/);
+});
+
+test('llm-usage discover --no-verify --json 只读扫描且输出脱敏', t => {
+  const home = mkdtempSync(join(tmpdir(), 'llm-usage-oss-discover-cli-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+
+  mkdirSync(join(home, '.codex'), { recursive: true });
+  writeFileSync(join(home, '.codex/auth.json'), JSON.stringify({ tokens: { access_token: 'codex-raw-secret-xyz' } }));
+  mkdirSync(join(home, '.config/opencode'), { recursive: true });
+  writeFileSync(join(home, '.config/opencode/opencode.json'), JSON.stringify({
+    provider: { 'zhipuai-coding-plan': { options: { apiKey: 'glm-raw-secret-987654' } } },
+  }));
+
+  const env = { HOME: home, PATH: process.env.PATH, USER: 'nonexistent-test-user-for-keychain' };
+  const result = spawnSync(process.execPath, [CLI_PATH, 'discover', '--no-verify', '--json'], {
+    encoding: 'utf8',
+    env,
+    timeout: 10_000,
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(existsSync(join(home, '.config/llm-usage/config.yaml')), false);
+  assert.equal(result.stdout.includes('codex-raw-secret-xyz'), false);
+  assert.equal(result.stdout.includes('glm-raw-secret-987654'), false);
+  assert.equal(result.stdout.includes(home), false);
+  const payload = JSON.parse(result.stdout);
+  assert.equal(payload.verified, false);
+  assert.ok(payload.candidates.some(c => c.type === 'codex'));
+  assert.ok(payload.candidates.some(c => c.type === 'glm'));
+});
+
+test('setup 自动扫描预勾选与复用/确认逻辑', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'llm-usage-oss-setup-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const configPath = join(dir, 'config.yaml');
+  saveStoredConfig({
+    providers: { 'kimi-2': { type: 'kimi', enabled: true, api_key: 'keep-extra-kimi' } },
+    watch: { quota_interval_sec: 45, token_interval_sec: 700 },
+    update: { auto: true },
+  }, configPath);
+
+  const discovery = {
+    verified: true,
+    durationMs: 100,
+    candidates: [
+      {
+        id: 'cand-glm', type: 'glm', typeName: 'GLM Coding Pro', source: '~/.config/opencode/opencode.json',
+        secretMode: 'key', maskedCredential: 'glm-••••••1111', status: 'ready', preview: '5小时Token 3%',
+        alreadyEnabled: false, willCreateNewInstance: false, configPatch: { api_key: 'glm-verified-key-1111' },
+      },
+      {
+        id: 'cand-kimi', type: 'kimi', typeName: 'Kimi Coding', source: '环境变量 KIMI_API_KEY',
+        secretMode: 'key', maskedCredential: 'kimi••••••2222', status: 'failed', error: 'HTTP 401',
+        alreadyEnabled: false, willCreateNewInstance: false, configPatch: { api_key: 'kimi-bad-key-2222' },
+      },
+    ],
+    configuredOnly: [],
+    missing: [],
+  };
+
+  assert.equal(buildSetupChoices(null, discovery).find(c => c.value === 'glm').checked, true);
+  assert.equal(buildSetupChoices({ providers: { codex: { enabled: true } } }, discovery).find(c => c.value === 'glm').checked, false);
+
+  const passwordCalls = [];
+  await configureProviders({
+    configPath,
+    home: dir,
+    discover: async () => discovery,
+    log: () => {},
+    prompts: {
+      checkbox: async () => ['glm', 'kimi', 'grok'],
+      confirm: async () => false,
+      password: async opts => { passwordCalls.push(opts.message); return 'kimi-manual-entered'; },
+    },
+  });
+
+  assert.equal(passwordCalls.length, 1);
+  const saved = loadStoredConfig(configPath);
+  assert.equal(saved.providers.glm.api_key, 'glm-verified-key-1111');
+  assert.equal(saved.providers.kimi.api_key, 'kimi-manual-entered');
+  assert.equal(saved.providers.grok.enabled, true);
+  assert.equal(saved.providers['kimi-2'].api_key, 'keep-extra-kimi');
 });

@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -333,4 +333,97 @@ test('模型目录、连通性探测、静态资源、gzip/ETag 与 close 幂等
       },
     },
   });
+});
+
+test('POST /api/discover 与 /api/discover/apply 鉴权、脱敏、校验 scanId 并将选中渠道落盘备份', async t => {
+  const fakeHome = mkdtempSync(join(tmpdir(), 'llm-usage-oss-web-discover-'));
+  t.after(() => rmSync(fakeHome, { recursive: true, force: true }));
+
+  mkdirSync(join(fakeHome, '.codex'), { recursive: true });
+  writeFileSync(join(fakeHome, '.codex/auth.json'), JSON.stringify({
+    tokens: { access_token: 'codex-web-secret-jwt-999' },
+  }));
+  mkdirSync(join(fakeHome, '.config/opencode'), { recursive: true });
+  writeFileSync(join(fakeHome, '.config/opencode/opencode.json'), JSON.stringify({
+    provider: { 'zhipuai-coding-plan': { options: { apiKey: 'glm-web-discovered-key-888' } } },
+  }));
+
+  const initialStored = {
+    providers: {
+      glm: { enabled: true, api_key: 'glm-existing-manual-key', label: '主力 GLM' },
+      kimi: { enabled: true, api_key: 'kimi-manual-key' },
+    },
+    watch: { quota_interval_sec: 60, token_interval_sec: 900 },
+  };
+
+  await withServer(initialStored, async ({ session, call, configPath }) => {
+    assert.equal((await rawRequest(session.port, '/api/discover', { method: 'POST', body: '{}' })).status, 401);
+    const badOrigin = await call('/api/discover', {
+      method: 'POST',
+      headers: { origin: 'https://evil.example.com', 'content-type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(badOrigin.status, 403);
+
+    const scanRes = await call('/api/discover', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ verify: true }),
+    });
+    assert.equal(scanRes.status, 200);
+    assert.equal(scanRes.text.includes('codex-web-secret-jwt-999'), false);
+    assert.equal(scanRes.text.includes('glm-web-discovered-key-888'), false);
+    assert.equal(scanRes.text.includes(fakeHome), false);
+
+    const scan = JSON.parse(scanRes.text);
+    const codexCand = scan.candidates.find(c => c.type === 'codex');
+    const glmCand = scan.candidates.find(c => c.type === 'glm');
+    assert.equal(codexCand.status, 'ready');
+    assert.equal(glmCand.suggestedName, 'glm-2');
+    assert.ok(scan.configuredOnly.some(item => item.name === 'kimi'));
+
+    assert.equal((await call('/api/discover/apply', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ scanId: 'wrong-id', ids: [codexCand.id] }),
+    })).status, 400);
+
+    const applyRes = await call('/api/discover/apply', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ scanId: scan.scanId, ids: [codexCand.id, glmCand.id] }),
+    });
+    assert.equal(applyRes.status, 200);
+    assert.equal(applyRes.text.includes('glm-web-discovered-key-888'), false);
+    const applied = JSON.parse(applyRes.text);
+    assert.equal(applied.ok, true);
+    assert.ok(applied.backupPath && existsSync(applied.backupPath));
+
+    const saved = loadStoredConfig(configPath);
+    assert.equal(saved.providers.codex.enabled, true);
+    assert.equal(saved.providers.codex.access_token || '', '');
+    assert.equal(saved.providers.glm.api_key, 'glm-existing-manual-key');
+    assert.equal(saved.providers['glm-2'].api_key, 'glm-web-discovered-key-888');
+    assert.equal(statSync(configPath).mode & 0o777, 0o600);
+  }, {
+    discoverOptions: { home: fakeHome, readClaudeToken: () => null },
+    providerOverrides: {
+      codex: { name: 'Codex', fetch: async () => ({ lines: [{ label: '5小时', percent: 12 }] }) },
+      glm: { name: 'GLM Coding Pro', fetch: async () => ({ lines: [{ label: '5小时Token', percent: 8 }] }) },
+    },
+  });
+});
+
+test('配置页包含自动扫描入口与候选面板，内联脚本语法有效且不含 innerHTML', () => {
+  const html = readFileSync(new URL('../src/web/app.html', import.meta.url), 'utf8');
+  for (const id of ['scan-providers', 'discover-onboarding', 'discover-panel']) {
+    assert.match(html, new RegExp(`id="${id}"`), `缺少 #${id}`);
+  }
+  assert.match(html, /\/api\/discover/);
+  assert.match(html, /\/api\/discover\/apply/);
+  assert.equal(html.includes('innerHTML'), false);
+  const scriptMatch = html.match(/<script type="module">([\s\S]*?)<\/script>/);
+  assert.ok(scriptMatch);
+  const withoutImports = scriptMatch[1].replace(/import\s*\{[\s\S]*?\}\s*from\s*'\/[^']+';/g, '');
+  assert.doesNotThrow(() => new Function(withoutImports));
 });
