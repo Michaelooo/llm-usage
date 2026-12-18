@@ -15,6 +15,7 @@ import {
 import { PROVIDERS } from '../providers/index.mjs';
 import {
   fetchTokscaleAnalyticsReports,
+  fetchTokscaleBuckets,
   fetchTokscaleMetadata,
   fetchTokscaleSessionReport,
 } from '../tokscale.mjs';
@@ -607,6 +608,7 @@ export function startWebServer({
     fetchReports: fetchTokscaleAnalyticsReports,
     fetchSessionReport: fetchTokscaleSessionReport,
     fetchMetadata: fetchTokscaleMetadata,
+    fetchBuckets: fetchTokscaleBuckets,
     cachePath: resolvedCachePath,
   });
   const context = {

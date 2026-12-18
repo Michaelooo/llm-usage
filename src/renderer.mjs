@@ -400,7 +400,7 @@ const EVENT_COLORS = {
 const WEEK_TITLE_WIDTH = visualWidth(WEEK_TITLE);
 
 // 预计算跨变体共享的部件（标题/provider 区块/事件），让多级降级选择不再重复构造
-function createDashboardParts(state, { columns, now, history }) {
+function createDashboardParts(state, { columns, now, history, animateWeek = true }) {
   const width = Math.min(140, Math.max(36, columns));
   const divider = `${DIM}${'─'.repeat(width)}${RESET}`;
   const status = state.quota.pending
@@ -434,8 +434,8 @@ function createDashboardParts(state, { columns, now, history }) {
       weekCache.set(
         inlineWeek,
         inlineWeek
-          ? [`${BOLD}${WEEK_TITLE}${RESET}  ${buildWeekBody({ columns: columns - WEEK_TITLE_WIDTH - 2, now })}`]
-          : [`${BOLD}${WEEK_TITLE}${RESET}`, `  ${buildWeekBody({ columns, now })}`],
+          ? [`${BOLD}${WEEK_TITLE}${RESET}  ${buildWeekBody({ columns: columns - WEEK_TITLE_WIDTH - 2, now, animate: animateWeek })}`]
+          : [`${BOLD}${WEEK_TITLE}${RESET}`, `  ${buildWeekBody({ columns, now, animate: animateWeek })}`],
       );
     }
     return weekCache.get(inlineWeek);
@@ -482,11 +482,11 @@ const DASHBOARD_VARIANTS = [
   { spacedProviders: false, spacedTable: false, compactToken: true, inlineWeek: true },
 ];
 
-export function renderDashboard(state, { columns = 100, rows = 0, now = Date.now(), history } = {}) {
+export function renderDashboard(state, { columns = 100, rows = 0, now = Date.now(), history, animateWeek = true } = {}) {
   const safeColumns = Math.max(1, columns - 1);
   // 原地覆写要求整帧不超过屏幕高度，否则终端滚动后光标回退会错位
   const maxLines = rows > 0 ? rows - 1 : Number.POSITIVE_INFINITY;
-  const parts = createDashboardParts(state, { columns: safeColumns, now, history });
+  const parts = createDashboardParts(state, { columns: safeColumns, now, history, animateWeek });
   const hasProviderDivider = parts.providerLineCount > 0 ? 1 : 0;
 
   let chosen = DASHBOARD_VARIANTS[DASHBOARD_VARIANTS.length - 1];

@@ -131,3 +131,13 @@ test('看板空闲时的重绘节奏和流光的观感匹配', () => {
   assert.equal(WEEK_TRACK_FRAME_MS, 140);
   assert.ok(WEEK_TRACK_FRAME_MS < 250, '再慢流光就看得出一格一格在跳');
 });
+
+test('animate=false 冻结流光相位但保持轨道宽度、文案与渐变配色不变', () => {
+  const start = at(2, 12, 30);
+  const a = buildWeekBody({ columns: 120, now: start, animate: false });
+  const b = buildWeekBody({ columns: 120, now: start + 700, animate: false });
+  assert.equal(a, b, '静默态下不同时刻应输出逐字节相同的行，避免触发无效重绘');
+  assert.equal(stripAnsi(a), stripAnsi(buildWeekBody({ columns: 120, now: start, animate: true })));
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: 断言静态渐变仍带 ANSI 配色
+  assert.match(a, /\x1b\[38;5;\d+m█/);
+});

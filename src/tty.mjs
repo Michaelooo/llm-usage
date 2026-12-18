@@ -10,33 +10,55 @@ export const SHOW_CURSOR = '\x1b[?25h';
 // 关掉自动折行后超宽部分被终端裁掉，行数恒定，模型不会漂移。
 export const DISABLE_WRAP = '\x1b[?7l';
 export const ENABLE_WRAP = '\x1b[?7h';
+// DECSET 1004：焦点上报。支持的终端在窗口失焦/获焦时发送 \x1b[O / \x1b[I，
+// 不支持的终端按 ECMA-48 静默忽略，零兼容风险。
+export const ENABLE_FOCUS_REPORTING = '\x1b[?1004h';
+export const DISABLE_FOCUS_REPORTING = '\x1b[?1004l';
 
 export function createAdaptiveFrameLoop({
   draw,
   isActive,
   activeIntervalMs = ACTIVE_FRAME_INTERVAL_MS,
   idleIntervalMs = IDLE_FRAME_INTERVAL_MS,
+  getIntervalMs = null,
   schedule = setTimeout,
   cancelSchedule = clearTimeout,
 } = {}) {
   let timer;
   let stopped = false;
 
+  const nextDelay = () => {
+    if (typeof getIntervalMs === 'function') return getIntervalMs();
+    return isActive() ? activeIntervalMs : idleIntervalMs;
+  };
+
   const tick = () => {
     if (stopped) return;
+    timer = undefined;
     draw();
-    const delay = isActive() ? activeIntervalMs : idleIntervalMs;
-    timer = schedule(tick, delay);
-    timer.unref?.();
+    timer = schedule(tick, nextDelay());
+    timer?.unref?.();
   };
 
   tick();
 
   return {
+    // 状态/焦点变更时立刻取消当前等待并重绘，同时按新节奏重新排期
+    wake() {
+      if (stopped) return;
+      if (timer !== undefined) {
+        cancelSchedule(timer);
+        timer = undefined;
+      }
+      tick();
+    },
     stop() {
       if (stopped) return;
       stopped = true;
-      if (timer !== undefined) cancelSchedule(timer);
+      if (timer !== undefined) {
+        cancelSchedule(timer);
+        timer = undefined;
+      }
     },
   };
 }

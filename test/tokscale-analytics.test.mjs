@@ -1,10 +1,13 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import {
+  createConcurrencyGate,
   fetchTokscaleAnalyticsReports,
+  fetchTokscaleBuckets,
   fetchTokscaleMetadata,
   fetchTokscaleSessionReport,
   resolveTokscaleCommand,
+  wrapBackgroundCommand,
 } from '../src/tokscale.mjs';
 
 const sessionReport = {
@@ -132,4 +135,93 @@ test('原生二进制解析可用且拆分元数据查询并行执行', async ()
   assert.deepEqual(meta.rawSessions, rawSessions);
   assert.deepEqual(meta.workspaceReport, workspaceReport);
   assert.equal(seen.length, 5);
+});
+
+test('后台命令封装仅在 macOS 且可用 taskpolicy 时走 E 核调度', () => {
+  const darwinBg = wrapBackgroundCommand('/bin/tokscale', ['--today'], {
+    background: true, platform: 'darwin', hasTaskpolicy: true,
+  });
+  assert.equal(darwinBg.command, '/usr/sbin/taskpolicy');
+  assert.deepEqual(darwinBg.args, ['-c', 'background', '/bin/tokscale', '--today']);
+
+  const darwinFg = wrapBackgroundCommand('/bin/tokscale', ['--today'], {
+    background: false, platform: 'darwin', hasTaskpolicy: true,
+  });
+  assert.deepEqual(darwinFg, { command: '/bin/tokscale', args: ['--today'] });
+
+  const linuxBg = wrapBackgroundCommand('/bin/tokscale', ['--today'], {
+    background: true, platform: 'linux', hasTaskpolicy: true,
+  });
+  assert.deepEqual(linuxBg, { command: '/bin/tokscale', args: ['--today'] });
+
+  const noTool = wrapBackgroundCommand('/bin/tokscale', ['--today'], {
+    background: true, platform: 'darwin', hasTaskpolicy: false,
+  });
+  assert.deepEqual(noTool, { command: '/bin/tokscale', args: ['--today'] });
+});
+
+test('并发限流门控限制同时执行数、优先放行前台任务且排队期支持中止', async () => {
+  const gate = createConcurrencyGate(2);
+  let active = 0;
+  let peak = 0;
+  const order = [];
+  const releases = [];
+
+  const startTask = (name, opts = {}) => gate.run(async () => {
+    active++;
+    peak = Math.max(peak, active);
+    order.push(name);
+    await new Promise(resolve => releases.push(resolve));
+    active--;
+    return name;
+  }, opts);
+
+  const t1 = startTask('bg-1');
+  const t2 = startTask('bg-2');
+  const abortedController = new AbortController();
+  const tAborted = startTask('bg-aborted', { signal: abortedController.signal });
+  const tBg3 = startTask('bg-3');
+  const tFg = startTask('fg-priority', { priority: true });
+
+  await Promise.resolve();
+  assert.equal(peak, 2, '同时运行数不能超过上限 2');
+
+  abortedController.abort();
+  await assert.rejects(tAborted, /中止/);
+
+  releases.shift()();
+  await t1;
+  await Promise.resolve();
+  assert.deepEqual(order.slice(0, 3), ['bg-1', 'bg-2', 'fg-priority'], '前台任务应插队先于普通后台任务执行');
+
+  while (releases.length > 0 || active > 0) {
+    if (releases.length > 0) releases.shift()();
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.deepEqual(await Promise.all([t2, tBg3, tFg]), ['bg-2', 'bg-3', 'fg-priority']);
+  assert.equal(peak, 2);
+});
+
+test('includeBuckets=false 仅拉取会话报告，fetchTokscaleBuckets 拉取全量精确分桶', async () => {
+  const seen = [];
+  const execFileImpl = async (_cmd, args) => {
+    seen.push(args.slice(1));
+    if (args[1] === 'graph') return { stdout: JSON.stringify({ contributions: [{ date: '2026-12-02', totals: { tokens: 10, cost: 0, messages: 1 }, clients: [] }] }), stderr: '' };
+    if (args[1] === 'hourly') return { stdout: JSON.stringify({ entries: [{ hour: '2026-12-02 10:00', input: 10, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, messageCount: 1 }] }), stderr: '' };
+    return { stdout: JSON.stringify(sessionReport), stderr: '' };
+  };
+
+  const sessionOnly = await fetchTokscaleSessionReport({
+    since: '2026-11-26', until: '2026-12-02', execFileImpl, includeBuckets: false,
+  });
+  assert.equal(seen.length, 1);
+  assert.equal(sessionOnly.graphReport, null);
+  assert.equal(sessionOnly.hourlyReport, null);
+
+  const buckets = await fetchTokscaleBuckets({ execFileImpl });
+  assert.equal(seen.length, 3);
+  assert.deepEqual(seen[1], ['graph', '--no-spinner', '--offline']);
+  assert.deepEqual(seen[2], ['hourly', '--json', '--no-spinner', '--offline']);
+  assert.equal(buckets.graphReport.contributions.length, 1);
+  assert.equal(buckets.hourlyReport.entries.length, 1);
 });

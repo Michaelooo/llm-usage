@@ -363,20 +363,40 @@ export function createAnalyticsService({
   fetchReports,
   fetchSessionReport = null,
   fetchMetadata = null,
+  fetchBuckets = null,
   cachePath = null,
   now = Date.now,
   ttlMs = 300_000,
 } = {}) {
-  const initial = loadDiskCache(cachePath);
-  const cache = initial.snapshots;
+  const cache = new Map();
   const controllers = new Set();
   const metadataState = {
-    index: initial.metadata?.index || null,
-    generatedAt: initial.metadata?.generatedAt || 0,
+    index: null,
+    generatedAt: 0,
     inflight: null,
   };
+  const bucketsState = {
+    data: null,
+    generatedAt: 0,
+    inflight: null,
+  };
+  let diskLoaded = !cachePath;
   let closed = false;
   let persistTimer = null;
+
+  // 延迟到首次访问分析/模型接口时再读盘解析，watch 常驻且未打开网页时不白占 ~22MB 堆内存
+  function ensureDiskLoaded() {
+    if (diskLoaded) return;
+    diskLoaded = true;
+    const initial = loadDiskCache(cachePath);
+    for (const [key, item] of initial.snapshots) {
+      if (!cache.has(key)) cache.set(key, item);
+    }
+    if (initial.metadata && !metadataState.index) {
+      metadataState.index = initial.metadata.index;
+      metadataState.generatedAt = initial.metadata.generatedAt;
+    }
+  }
 
   function schedulePersist() {
     if (!cachePath || closed) return;
@@ -388,7 +408,7 @@ export function createAnalyticsService({
     persistTimer.unref?.();
   }
 
-  function fetchSharedMetadata(force = false) {
+  function fetchSharedMetadata(force = false, { background = false } = {}) {
     if (!fetchMetadata) return Promise.resolve(null);
     const fresh = metadataState.index && (now() - metadataState.generatedAt <= ttlMs);
     if (!force && fresh) return Promise.resolve(metadataState.index);
@@ -396,7 +416,7 @@ export function createAnalyticsService({
     const controller = new AbortController();
     controllers.add(controller);
     const inflight = (async () => {
-      const meta = await fetchMetadata({ signal: controller.signal });
+      const meta = await fetchMetadata({ signal: controller.signal, background });
       const index = buildAnalyticsMetadataIndex(meta.rawSessions, meta.workspaceReport, meta.warnings);
       metadataState.index = index;
       metadataState.generatedAt = now();
@@ -410,7 +430,27 @@ export function createAnalyticsService({
     return inflight;
   }
 
-  function start(range, snapshot = null, { refresh = false } = {}) {
+  function fetchSharedBuckets(force = false, { background = false } = {}) {
+    if (!fetchBuckets) return Promise.resolve(null);
+    const fresh = bucketsState.data && (now() - bucketsState.generatedAt <= ttlMs);
+    if (!force && fresh) return Promise.resolve(bucketsState.data);
+    if (bucketsState.inflight) return bucketsState.inflight;
+    const controller = new AbortController();
+    controllers.add(controller);
+    const inflight = (async () => {
+      const data = await fetchBuckets({ signal: controller.signal, background });
+      bucketsState.data = data;
+      bucketsState.generatedAt = now();
+      return data;
+    })().finally(() => {
+      controllers.delete(controller);
+      if (bucketsState.inflight === inflight) bucketsState.inflight = null;
+    });
+    bucketsState.inflight = inflight;
+    return inflight;
+  }
+
+  function start(range, snapshot = null, { refresh = false, background = false } = {}) {
     const key = `${range.since}/${range.until}`;
     const controller = new AbortController();
     controllers.add(controller);
@@ -418,23 +458,29 @@ export function createAnalyticsService({
       let next;
       if (fetchSessionReport && fetchMetadata) {
         const startedAt = Date.now();
-        // 会话统计按范围取数，元数据跨范围共享；首次冷启动并行执行，切范围直接复用元数据缓存
-        const [sessionRes, metadataIndex] = await Promise.all([
-          fetchSessionReport({ ...range, signal: controller.signal }),
-          fetchSharedMetadata(refresh),
+        // 会话统计按范围取数，元数据与精确分桶报告跨范围共享，切换日期范围直接复用
+        const [sessionRes, metadataIndex, sharedBuckets] = await Promise.all([
+          fetchSessionReport({
+            ...range,
+            signal: controller.signal,
+            background,
+            ...(fetchBuckets ? { includeBuckets: false } : {}),
+          }),
+          fetchSharedMetadata(refresh, { background }),
+          fetchSharedBuckets(refresh, { background }),
         ]);
         next = normalizeAnalyticsReports({
           ...range,
           sessionReport: sessionRes.sessionReport,
-          graphReport: sessionRes.graphReport || null,
-          hourlyReport: sessionRes.hourlyReport || null,
+          graphReport: sharedBuckets?.graphReport ?? sessionRes.graphReport ?? null,
+          hourlyReport: sharedBuckets?.hourlyReport ?? sessionRes.hourlyReport ?? null,
           metadataIndex,
-          warnings: sessionRes.warnings || [],
+          warnings: (sessionRes.warnings || []).concat(sharedBuckets?.warnings || []),
           processingTimeMs: Date.now() - startedAt,
           generatedAt: now(),
         });
       } else {
-        const reports = await fetchReports({ ...range, signal: controller.signal });
+        const reports = await fetchReports({ ...range, signal: controller.signal, background });
         next = normalizeAnalyticsReports({
           ...range, ...reports, generatedAt: now(),
         });
@@ -461,13 +507,14 @@ export function createAnalyticsService({
   }
 
   const service = {
-    get({ since, until, refresh = false }) {
+    get({ since, until, refresh = false, background = false }) {
       if (closed) return Promise.reject(new Error('分析服务已关闭'));
       try {
         assertValidRange(since, until, now());
       } catch (error) {
         return Promise.reject(error);
       }
+      ensureDiskLoaded();
       const range = { since, until }, key = `${since}/${until}`;
       const cached = cache.get(key);
       if (cached?.inflight) {
@@ -479,21 +526,25 @@ export function createAnalyticsService({
       }
       if (cached?.snapshot && !refresh) {
         if (now() - cached.snapshot.generatedAt <= ttlMs) return Promise.resolve(cached.snapshot);
-        const pending = start(range, cached.snapshot, { refresh: false });
+        // SWR 后台静默刷新：用户已立刻拿到旧快照，后台任务走低功耗 E 核调度
+        const pending = start(range, cached.snapshot, { refresh: false, background: true });
         pending.catch(() => {});
         return Promise.resolve({ ...cached.snapshot, stale: true });
       }
-      return start(range, cached?.snapshot || null, { refresh });
+      return start(range, cached?.snapshot || null, { refresh, background });
     },
     prewarm() {
       if (closed) return;
+      ensureDiskLoaded();
       const currentTs = now();
       const until = localDayKeyForService(currentTs);
       const since = localDayKeyForService(addDaysForService(currentTs, -6));
       const prevUntil = localDayKeyForService(addDaysForService(currentTs, -7));
       const prevSince = localDayKeyForService(addDaysForService(currentTs, -13));
-      service.get({ since, until, refresh: false }).catch(() => {});
-      service.get({ since: prevSince, until: prevUntil, refresh: false }).catch(() => {});
+      // 彻底冷启动（无磁盘缓存）时用户正等待首屏，保持前台速度并靠并发限流控制峰值内存；
+      // 命中过期磁盘缓存时，service.get 会自动走 SWR + background:true 在 E 核静默刷新。
+      service.get({ since, until, refresh: false, background: false }).catch(() => {});
+      service.get({ since: prevSince, until: prevUntil, refresh: false, background: false }).catch(() => {});
     },
     close() {
       closed = true;

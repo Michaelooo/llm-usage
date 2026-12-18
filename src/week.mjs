@@ -79,20 +79,21 @@ function trackWidth(columns) {
  * 相位按时间算而不是按帧数累加：丢帧、暂停之后都能接上，不会漂移。
  * 只用方块和八分之一块字符，宽度没有歧义，不会把后面的文字挤歪。
  */
-function renderTrack(progress, { width, now }) {
+function renderTrack(progress, { width, now, animate = true }) {
   const filled = progress.fraction * width;
   const solid = Math.floor(filled);
   const partial = Math.round((filled - solid) * 8);
-  const phase = (((now % FLOW_PERIOD_MS) + FLOW_PERIOD_MS) % FLOW_PERIOD_MS) / FLOW_PERIOD_MS;
-
-  const phaseRad = phase * 2 * Math.PI;
+  const phaseRad = animate
+    ? ((((now % FLOW_PERIOD_MS) + FLOW_PERIOD_MS) % FLOW_PERIOD_MS) / FLOW_PERIOD_MS) * 2 * Math.PI
+    : 0;
   const filledEnd = partial > 0 ? Math.min(width, solid + 1) : Math.min(width, solid);
   const invSolid = 1 / Math.max(1, solid);
 
   let out = '';
   for (let i = 0; i < filledEnd; i++) {
     const ch = i < solid ? '█' : EIGHTHS[partial - 1];
-    const wave = 0.5 + 0.5 * Math.sin(i / 2.6 - phaseRad);
+    // 失焦时保留平滑青蓝渐变，仅冻结流动相位，避免每秒重绘写出无意义字节
+    const wave = animate ? 0.5 + 0.5 * Math.sin(i / 2.6 - phaseRad) : 0.5;
     const toward = i < solid ? i * invSolid : 1;
     const shade = Math.min(SHADES.length - 1, Math.floor(wave * 5.6 + toward * 3.6));
     out += `${SHADES[shade]}${ch}${RESET}`;
@@ -105,12 +106,12 @@ function renderTrack(progress, { width, now }) {
  * 周进度区块的内容行：流光轨道 + 百分比 + 星期与剩余时间。标题由调用方按各处的版式另起一行，
  * 窄终端放不下轨道时只留数字。
  */
-export function buildWeekBody({ columns = 100, now = Date.now() } = {}) {
+export function buildWeekBody({ columns = 100, now = Date.now(), animate = true } = {}) {
   const progress = weekProgress(now);
   const percent = `${BOLD}${progress.percent}%${RESET}`;
   const detail = progress.isWeekend ? '周末愉快' : `剩 ${formatWeekRemaining(progress.remainingMs)}`;
   const suffix = `${DIM}${progress.weekday} · ${detail}${RESET}`;
   const width = trackWidth(columns);
-  const track = width > 0 ? `${renderTrack(progress, { width, now })}  ` : '';
+  const track = width > 0 ? `${renderTrack(progress, { width, now, animate })}  ` : '';
   return `${track}${percent}  ${suffix}`;
 }

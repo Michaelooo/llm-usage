@@ -157,8 +157,13 @@ test('按键解析：方向键、数字、Tab、退出，连按时逐个拆开',
   assert.equal(parseKey('2'), 'range:week');
   assert.equal(parseKey('\x03'), 'quit');
   assert.equal(parseKey('q'), 'quit');
+  assert.equal(parseKey('\x1b[I'), 'focus:in');
+  assert.equal(parseKey('\x1b[O'), 'focus:out');
   assert.equal(parseKey('x'), null);
-  assert.deepEqual(parseKeys('\x1b[A\x1b[A\x1b[B4x'), ['up', 'up', 'down', 'range:year']);
+  assert.deepEqual(parseKeys('\x1b[O\x1b[A\x1b[I4x'), ['focus:out', 'up', 'focus:in', 'range:year']);
+  const history = createHistoryState({ days: DAYS });
+  assert.equal(applyKey(history, 'focus:out', NOW), false, '焦点事件不改变历史视图状态');
+  assert.equal(applyKey(history, 'focus:in', NOW), false);
 });
 
 test('切换范围会重置选中日期并启动过渡，回到今日不放动画', () => {

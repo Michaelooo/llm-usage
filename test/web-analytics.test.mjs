@@ -441,3 +441,93 @@ test('拆分拉取路径跨日期范围共享元数据，且持久化磁盘缓�
   assert.equal(metadataCalls, 2);
   restarted.close();
 });
+
+test('磁盘缓存懒加载、精确分桶跨范围共享且后台任务透传 background 标记', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'llm-usage-analytics-lazy-'));
+  const cachePath = join(dir, 'analytics-cache-v1.json');
+  let clock = new Date(2026, 11, 2, 12, 0).getTime();
+  const bgFlags = [];
+  let bucketCalls = 0;
+  let sessionCalls = 0;
+
+  const fetchSessionReport = async ({ since, background, includeBuckets }) => {
+    sessionCalls++;
+    bgFlags.push({ stage: 'session', since, background, includeBuckets });
+    return {
+      sessionReport: { entries: [entry(`s-${since}`, 'claude', 'sonnet', { input: 100 })] },
+      warnings: [],
+      processingTimeMs: 2,
+    };
+  };
+  const fetchMetadata = async ({ background }) => {
+    bgFlags.push({ stage: 'metadata', background });
+    return { rawSessions: [], workspaceReport: { entries: [] }, warnings: [], processingTimeMs: 2 };
+  };
+  const fetchBuckets = async ({ background }) => {
+    bucketCalls++;
+    bgFlags.push({ stage: 'buckets', background });
+    return {
+      graphReport: {
+        contributions: [
+          { date: '2026-11-20', totals: { tokens: 50, cost: 1, messages: 1 }, clients: [] },
+          { date: '2026-12-01', totals: { tokens: 100, cost: 2, messages: 2 }, clients: [] },
+        ],
+      },
+      hourlyReport: {
+        entries: [
+          { hour: '2026-11-20 09:00', input: 50, output: 0, cacheRead: 0, cacheWrite: 0, cost: 1, messageCount: 1 },
+          { hour: '2026-12-01 15:00', input: 100, output: 0, cacheRead: 0, cacheWrite: 0, cost: 2, messageCount: 2 },
+        ],
+      },
+      warnings: [],
+      processingTimeMs: 2,
+    };
+  };
+
+  // 先写一份缓存到磁盘，但创建第二个服务时磁盘尚未就绪，验证确实到首次 get() 才读盘
+  const writer = createAnalyticsService({
+    fetchSessionReport, fetchMetadata, fetchBuckets, cachePath, now: () => clock, ttlMs: 1000,
+  });
+  const lazyReader = createAnalyticsService({
+    fetchSessionReport, fetchMetadata, fetchBuckets, cachePath, now: () => clock, ttlMs: 1000,
+  });
+
+  // 冷启动无缓存时 prewarm 走前台速度（避免首屏久等），且两个日期范围共享同一次 fetchBuckets
+  writer.prewarm();
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(bucketCalls, 1, 'prewarm 两个日期范围应只调用一次 fetchBuckets');
+  assert.equal(sessionCalls, 2);
+  assert.ok(bgFlags.every(item => item.background === false), '彻底冷启动 prewarm 保持前台速度');
+  assert.ok(bgFlags.filter(i => i.stage === 'session').every(i => i.includeBuckets === false), '提供 fetchBuckets 时会话查询不再重复拉分桶');
+
+  // 切到第三范围（前台查询）：复用 buckets 缓存，仅跑 1 次 session 且 background: false
+  bgFlags.length = 0;
+  const third = await writer.get({ since: '2026-11-20', until: '2026-11-20' });
+  assert.equal(bucketCalls, 1, 'TTL 内切换范围应复用共享 buckets');
+  assert.deepEqual(third.dailyBuckets.map(d => [d.date, d.tokens]), [['2026-11-20', 50]]);
+  assert.equal(third.hourlyBuckets[9].tokens, 50);
+  assert.equal(third.hourlyBuckets[15].tokens, 0);
+  assert.deepEqual(bgFlags, [{ stage: 'session', since: '2026-11-20', background: false, includeBuckets: false }]);
+
+  // 强制刷新前台重拉 buckets
+  bgFlags.length = 0;
+  await writer.get({ since: '2026-11-20', until: '2026-11-20', refresh: true });
+  assert.equal(bucketCalls, 2);
+  assert.ok(bgFlags.every(item => item.background === false), 'refresh=true 应走前台调度');
+  writer.close();
+
+  // lazyReader 创建时磁盘尚无文件，现在首次 get() 懒加载应直接命中磁盘缓存（零新扫描）
+  const beforeSessions = sessionCalls;
+  const cached = await lazyReader.get({ since: '2026-11-20', until: '2026-11-20' });
+  assert.equal(sessionCalls, beforeSessions, '懒加载首次 get 应直接命中后续落盘的缓存');
+  assert.equal(cached.stale, false);
+
+  // SWR 过期刷新走 background: true
+  bgFlags.length = 0;
+  clock += 1500;
+  const stale = await lazyReader.get({ since: '2026-11-20', until: '2026-11-20' });
+  assert.equal(stale.stale, true);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.ok(bgFlags.length > 0 && bgFlags.every(item => item.background === true), 'SWR 静默刷新应透传 background: true');
+  lazyReader.close();
+});

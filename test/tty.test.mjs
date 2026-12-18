@@ -4,7 +4,9 @@ import {
   ACTIVE_FRAME_INTERVAL_MS,
   createAdaptiveFrameLoop,
   createFrameWriter,
+  DISABLE_FOCUS_REPORTING,
   DISABLE_WRAP,
+  ENABLE_FOCUS_REPORTING,
   ENABLE_WRAP,
   HIDE_CURSOR,
   IDLE_FRAME_INTERVAL_MS,
@@ -16,9 +18,43 @@ test('光标隐藏和恢复控制符保持可用', () => {
   assert.equal(SHOW_CURSOR, '\x1b[?25h');
 });
 
-test('自动折行开关控制符保持可用', () => {
+test('自动折行与焦点上报开关控制符保持可用', () => {
   assert.equal(DISABLE_WRAP, '\x1b[?7l');
   assert.equal(ENABLE_WRAP, '\x1b[?7h');
+  assert.equal(ENABLE_FOCUS_REPORTING, '\x1b[?1004h');
+  assert.equal(DISABLE_FOCUS_REPORTING, '\x1b[?1004l');
+});
+
+test('动态帧循环支持按焦点切换节奏，wake 立即取消等待并重绘', () => {
+  const delays = [];
+  const cancelled = [];
+  let focused = false;
+  let draws = 0;
+  let nextId = 0;
+
+  const loop = createAdaptiveFrameLoop({
+    draw() { draws += 1; },
+    getIntervalMs: () => (focused ? ACTIVE_FRAME_INTERVAL_MS : IDLE_FRAME_INTERVAL_MS),
+    schedule(_callback, delay) {
+      delays.push(delay);
+      nextId += 1;
+      return nextId;
+    },
+    cancelSchedule(id) { cancelled.push(id); },
+  });
+
+  assert.equal(draws, 1);
+  assert.equal(delays[0], IDLE_FRAME_INTERVAL_MS);
+
+  focused = true;
+  loop.wake();
+  assert.equal(draws, 2, 'wake 应立刻重绘');
+  assert.deepEqual(cancelled, [1], 'wake 应取消之前的慢速定时器');
+  assert.equal(delays[1], ACTIVE_FRAME_INTERVAL_MS, '获焦后立即切回 140ms');
+
+  loop.stop();
+  loop.wake();
+  assert.equal(draws, 2, '停止后调用 wake 不得再次绘制');
 });
 
 test('动态帧循环在请求中使用 140ms，空闲时使用 1s', () => {

@@ -152,6 +152,8 @@ const KEY_SEQUENCES = {
   '\x1b[B': 'down', '\x1bOB': 'down',
   '\t': 'right',
   '\x1b[Z': 'left',
+  '\x1b[I': 'focus:in',
+  '\x1b[O': 'focus:out',
   '\x1b': 'escape',
   '\x03': 'quit',
   q: 'quit',
