@@ -1,124 +1,155 @@
-# llm-usage
+<div align="center">
 
-终端里的 LLM 额度与本地 Token 用量看板：一次查看多个服务的额度、工作日进度、历史趋势、刷新倒计时和本地 Tokscale 资源分析工作台。
+<img src="docs/assets/icon.svg" width="64" height="64" alt="llm-usage">
 
-在线介绍页：[https://michaelooo.github.io/llm-usage/](https://michaelooo.github.io/llm-usage/)
+<h1>llm-usage</h1>
 
-> **关于数据来源**：本工具读取的是各家产品面向自身客户端的用量接口，这些接口未被官方文档化，随时可能变更或失效。GLM 还需要你自行提供 cookie。请自行判断是否符合你与各服务商的约定，使用风险自负。
+<p>终端里的 LLM 额度与本地 Token 用量看板，纯本地运行、凭据零上传</p>
 
-## 特性
+<p>
+  <a href="https://michaelooo.github.io/llm-usage/"><img src="https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E6%BC%94%E7%A4%BA-michaelooo.github.io-5e8000?style=flat-square&labelColor=0d120f" alt="在线演示"></a>
+  <a href="https://www.npmjs.com/package/@michaelooo/llm-usage"><img src="https://img.shields.io/npm/v/@michaelooo/llm-usage?style=flat-square&label=npm&color=1e6e44&labelColor=0d120f" alt="npm version"></a>
+  <a href="https://github.com/Michaelooo/llm-usage/actions/workflows/publish.yml"><img src="https://img.shields.io/github/actions/workflow/status/Michaelooo/llm-usage/publish.yml?style=flat-square&label=Publish%20CI&labelColor=0d120f" alt="Publish CI"></a>
+  <img src="https://img.shields.io/badge/Node-%3E%3D18-2c362e?style=flat-square&labelColor=0d120f" alt="Node >= 18">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2c362e?style=flat-square&labelColor=0d120f" alt="MIT License"></a>
+</p>
 
-- **5 个公网 Provider**：支持 Kimi Coding、GLM Coding Pro、Codex（ChatGPT Plus）、Claude Code（Pro/Max）和 Grok（SuperGrok），按需启用
-- **官方凭据自动扫描与一键添加（`llm-usage discover` / `--setup` / Web `/config`）**：仅读取各家官方 CLI 与常见 AI 工具标准路径（Claude Code Keychain / `settings.json`、Codex `auth.json` / `config.toml`、Grok `auth.json`、Kimi CLI `~/.kimi/config.toml`、OpenCode `opencode.json(c)` / `auth.json` 及官方环境变量），并发联网验活并展示实时额度预览；原生凭据不复制密钥、环境变量密钥不落盘、内置槽位已有不同 Key 时自动分配额外实例名，避免覆盖手工配置
-- **顶部「工作日进度」**：周一零点到周五 24:00 已过时间占 5 个工作日的比例（周末固定 100%），前台提供 140ms 流光渐变动效；终端失焦且空闲时冻结流光并降频到每秒刷新一次，矮屏自动合并成一行
-- **`--watch` 实时看板与历史趋势**：原地重绘、Emoji 刷新动画、相对上一轮的变化量（delta）、刷新期间保留旧数据；支持 `←/→` 或 `1-4` 切换「今日 / 近7天 / 本月 / 今年」按 Token 口径统计，`↑/↓` 逐日下钻
-- **Tokscale 资源分析工作台、模型目录与配置面板（`llm-usage web`）**：
-  - `/` 为本地离线 Tokscale 资源分析工作台：支持今日 / 7 天 / 30 天 / 自定义范围、客户端 / 项目 / 模型联动筛选、按真实消息日期与小时精确分桶（与终端今日汇总完全一致）、项目/模型排行折叠与排序、会话下钻与 CSV 导出；内置脱敏磁盘 SWR 缓存、启动预热与 gzip / ETag 响应，重启秒开
-  - `/models?t=...` 为模型目录与连通性探测页：支持全部 5 个公网渠道实时拉取可用模型（同渠道多账号按 `(type, base_url)` 自动去重、一键复制模型 ID），支持单个、多选与全量分批流式探测模型连通性（首包即断开、自动跳过图像/视频生成模型），并与近 7 天本机 Tokscale 会话日志中的实际调用模型对照
-  - `/config?t=...` 为统一克制工程风的配置面板：顶部支持「扫描可用渠道」一键发现并勾选添加本机官方凭据（原始 Key 仅留服务端临时缓存，不返回浏览器）、顶部渠道快速跳转、未启用渠道默认折叠、密钥双向显隐、未保存修改提醒、清除/删除内联二次确认、单渠道实时测速与环境变量覆盖提示，三页共享明暗主题与响应式顶栏导航
-- **配置热重载**：`config.yaml` 改动后，正在运行的 `--watch` 自动重载（监听配置目录，通常即时生效），无需重启
-- **同 Provider 多账号实例**：通过 `type` 与 `label` 为同一个实现配置多个独立账号
-- **版本检查与自更新（`--update`）**：交互模式下按天检查公共 npm 更新，支持 `--update` 原地安全升级（含内置 `@tokscale/cli` 依赖升级与冒烟校验，保留配置文件与本地历史数据）
-- **隐私与安全**：API Key / Token / Cookie 默认脱敏，不传给 Tokscale 子进程；配置文件权限自动设为 `600`
+<p>
+  <a href="#核心能力">核心能力</a> ·
+  <a href="#工程亮点">工程亮点</a> ·
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#配置与命令">配置与命令</a> ·
+  <a href="#项目结构与开发">项目结构与开发</a>
+</p>
 
-## 安装
+<p>
+  <a href="https://michaelooo.github.io/llm-usage/">
+    <img src="docs/preview.jpg" width="100%" alt="llm-usage 终端看板与在线交互式介绍页预览">
+  </a>
+</p>
 
-### 公共 npm 安装（推荐）
+</div>
+
+> **数据来源说明**：本工具调用各服务商面向自身客户端的用量接口（非官方公开 API），接口可能随时变更或失效；GLM 部分账号需自行提供 `cookie`。请自行确认是否符合各服务商条款，使用风险自负。
+
+## 核心能力
+
+### 模块与入口
+
+| 模块 | 命令 / 路由 | 说明 | 入口 |
+| --- | --- | --- | --- |
+| 终端概览与实时看板 | `llm-usage` / `--watch` | 工作日进度流光条、并发额度查询、变化量（delta）追踪、60% / 85% 阈值着色；支持 `←/→` 或 `1-4` 切换「今日 / 近 7 天 / 本月 / 今年」与 `↑/↓` 逐日下钻 | [在线模拟](https://michaelooo.github.io/llm-usage/#terminal-lab) |
+| 凭据自动发现与验活 | `llm-usage discover` / `--setup` | 只读扫描各家官方 CLI（Claude Code、Codex、Grok、Kimi CLI）、OpenCode 配置与标准环境变量，并发联网验活并输出实时额度预览 | [扫描引擎](src/discover.mjs) |
+| 本地资源分析工作台 | `llm-usage web`（`/`） | 离线 Tokscale 工作台：今日 / 7 天 / 30 天 / 自定义范围、客户端 / 项目 / 模型联动筛选、按真实消息时间日/小时精确分桶、会话下钻与 CSV 导出 | [工作台预览](https://michaelooo.github.io/llm-usage/#workbench) |
+| 模型目录与连通性探测 | `llm-usage web`（`/models`） | 实时拉取 5 大渠道可用模型（按 `(type, base_url)` 自动去重），支持单个、多选与全量分批流式探测（首包即断、跳过生图/视频模型）并与近 7 天本地调用对照 | [模型服务](src/web/models.mjs) |
+| 统一 Web 配置面板 | `llm-usage web`（`/config`） | 顶部一键扫描并勾选添加本机凭据、未启用渠道折叠、密钥双向显隐、单渠道实时测速与环境变量覆盖提示，保存前自动备份并触发 `--watch` 热重载 | [Web 服务](src/web/server.mjs) |
+| Tokscale 透传与自更新 | `llm-usage token` / `--update` | 默认查看今日 Token 消耗，其余参数原样透传给内置 `@tokscale/cli`；`--update` 原地安全升级主包与 `@tokscale/cli` 并保留本地配置与历史缓存 | [更新模块](src/update.mjs) |
+
+### 内置公网 Provider
+
+| Provider | 实例名 | 额度窗口 | 默认凭据来源 | 详细说明 |
+| --- | --- | --- | --- | --- |
+| Claude Code（Pro / Max） | `claude` | 5 小时 / 7 天窗口 | macOS Keychain / `~/.claude/.credentials.json` | [配置文档](docs/providers.md) |
+| Codex（ChatGPT Plus） | `codex` | 5 小时 / 周限额 | `~/.codex/auth.json` | [配置文档](docs/providers.md) |
+| Kimi Coding | `kimi` | 周限额 / 5 小时滑动窗口 | `api_key`（支持 Kimi CLI / OpenCode 自动发现） | [配置文档](docs/providers.md) |
+| GLM Coding Pro | `glm` | 5 小时 Token / 月度 MCP 次数 | `api_key` + 可选 `cookie` | [配置文档](docs/providers.md) |
+| Grok（SuperGrok） | `grok` | 会员周期额度与重置时间 | `~/.grok/auth.json`（`grok login` 后零配置） | [配置文档](docs/providers.md) |
+
+所有内置 Provider 均支持同实现多账号实例（通过 `type` + `label` 区分），并已统一接入 Web 模型目录与连通性探测。
+
+## 工程亮点
+
+- **低功耗驻留与并发收敛**：`--watch` 启用 DECSET 1004 焦点上报，终端失焦且空闲时冻结 140ms 流光并降频至每秒刷新一次；macOS 上同日后续 Tokscale 轮询通过 `taskpolicy -c background` 调度至能效核并附加 `--offline`；Web 冷预热将 Tokscale 并发锁在 2，跨日期范围共享脱敏元数据索引与精确分桶，配合磁盘 SWR 缓存、gzip 与 ETag 304 实现重启秒开。
+- **本地纵深安全与零上传**：配置文件与 `~/.cache/llm-usage/` 磁盘缓存均以 `0600` 权限落盘，缓存内项目路径经 SHA-256 脱敏不存原始绝对路径；Web 服务仅绑定 `127.0.0.1`，强制校验回环 `Host`（防 DNS rebinding）、单次运行随机令牌、`Origin` 同源以及 `Referrer-Policy: no-referrer`；子进程启动前剥离全部 `LLM_USAGE_*` 环境变量，报错消息自动脱敏。
+- **零依赖凭据扫描与无损写入**：`src/discover.mjs` 内置纯 JS JSONC / TOML 解析器，严格限定各家官方配置与环境变量，6 路并发 8 秒短超时验活；原生 OAuth 凭据不复制密钥、环境变量密钥不落盘、内置槽位冲突时自动分配独立实例名，Web 扫描的原始 Key 仅留服务端 10 分钟临时缓存不回传浏览器。
+- **无重启配置热重载**：`--watch` 监听配置父目录（规避编辑器临时文件 rename 导致句柄失效）并做 50ms 防抖与 30 秒 stat 兜底，目录监听不可用时退回 2 秒轮询；配置改坏时保留旧配置继续运行并推送告警事件，单渠道或 Token 拉取失败不阻塞其余区块渲染。
+- **本地钩子与 OIDC 无密钥发布**：仓库内置零依赖 `.githooks/`（`pre-commit` 跑 Biome lint、`pre-push` 跑全量单测）；发版通过 GitHub Actions + npm Trusted Publishing（OIDC）自动校验 tag 与 `package.json` 版本一致、运行 lint 与测试并携带 provenance 发布，无需配置任何长效 npm token。
+
+<details>
+<summary>查看本机功耗与内存实测数据（Apple M4 Pro / macOS 26.1，7 个渠道实例，2026-12-15）</summary>
+
+| 观测项 | 优化前 | 优化后 | 变化 |
+| --- | ---: | ---: | ---: |
+| `watch` 后台空闲主进程平均功率 | 0.767 mW | **0.277 mW** | -63.9% |
+| `watch` 后台空闲中断唤醒 | 16.25 次/秒 | **2.13 次/秒** | -86.9% |
+| `watch` 后台空闲物理内存 | 69.39 MB | **41.05 MB** | -40.8% |
+| 后台 `tokscale --today` 单次能耗 | 10.80–11.55 J | **2.14 J** | 约 -80% |
+| `web` 无缓存预热进程树峰值内存 | 2,784.3 MB | **963.4 MB** | -65.4% |
+| `web` 冷预热并发 Tokscale 子进程 | 8 | **2** | -75% |
+
+> 功率仅计进程自身 CPU 能耗，不含终端绘制开销；`llm-usage --json` 每次均会扫描本地会话，状态栏轮询建议保留较长间隔（如 900 秒）。
+
+</details>
+
+## 快速开始
+
+运行环境要求：**Node.js >= 18**。
 
 ```bash
+# 全局安装（推荐）
 npm install -g @michaelooo/llm-usage
-# 或
-pnpm add -g @michaelooo/llm-usage
-```
+# 或 pnpm add -g @michaelooo/llm-usage
 
-不想全局安装，也可以直接运行：
-
-```bash
+# 免安装直接运行
 npx @michaelooo/llm-usage
 ```
 
-### 本地克隆安装
+首次在交互终端运行 `llm-usage` 会自动引导扫描本机官方凭据并生成 `~/.config/llm-usage/config.yaml`（CI、`--json` 或管道等非交互环境不会阻塞提示）。常用入口：
+
+```bash
+llm-usage              # 一次性查看工作日进度、各渠道额度与今日 Token 消耗
+llm-usage --watch      # 定时刷新看板（←/→ 或 1-4 切周期，↑/↓ 选日，q 退出）
+llm-usage discover     # 只读扫描本机官方凭据并并发验活
+llm-usage web          # 启动本地资源分析工作台、模型目录与配置面板
+```
+
+<details>
+<summary>从源码本地克隆安装</summary>
 
 ```bash
 git clone https://github.com/Michaelooo/llm-usage.git
 cd llm-usage
 pnpm install
 pnpm start
-# 如需安装到 ~/.local/share/llm-usage 并注册 llm-usage 命令：
-node ./install.mjs
+
+# 安装到 ~/.local/share/llm-usage 并注册 ~/.local/bin/llm-usage
+pnpm run install:local
 ```
 
-要求 Node.js >= 18。重装 `install.mjs` 时会自动保留运行期缓存（`.usage-history.json`、`.update-check.json`）与 `~/.config/llm-usage/config.yaml`。
+重复执行 `install.mjs` 会自动保留运行期缓存（`.usage-history.json`、`.update-check.json`）与 `~/.config/llm-usage/config.yaml`。
 
-## 配置
+</details>
 
-默认配置文件：`~/.config/llm-usage/config.yaml`。
+## 配置与命令
 
-第一次在交互终端运行时会自动进入配置向导；CI、`--json` 或管道等非交互环境不会弹出提示。后续也可以随时通过以下三种方式修改配置：
+### 最小配置示例
 
-- `llm-usage web`（打开分析工作台，点击右上角「配置资源」）
-- `llm-usage --setup`（终端交互向导）
-- 直接编辑 `~/.config/llm-usage/config.yaml`
-
-配置示例：
+默认配置文件位于 `~/.config/llm-usage/config.yaml`（权限自动设为 `600`），可通过 `llm-usage web`、`llm-usage --setup` 或直接编辑维护：
 
 ```yaml
 providers:
+  claude:
+    enabled: true
+    access_token: ""                 # 留空自动读 Keychain / ~/.claude/.credentials.json
+  codex:
+    enabled: true
+    auth_path: "~/.codex/auth.json"
   kimi:
     enabled: true
     api_key: "你的 Kimi Coding API Key"
-  glm:
-    enabled: false
-    api_key: "你的 GLM Coding Pro API Key"
-    cookie: "可选 cookie"
-  codex:
-    enabled: true
-    # 留空则读取 ~/.codex/auth.json
-    access_token: ""
-    auth_path: "~/.codex/auth.json"
-  claude:
-    enabled: true
-    # 留空则读取 macOS Keychain / ~/.claude/.credentials.json
-    access_token: ""
-  grok:
-    enabled: false
-    # 留空则读取 ~/.grok/auth.json（grok login 后零配置可用）
-    auth_path: "~/.grok/auth.json"
 watch:
-  quota_interval_sec: 60
-  token_interval_sec: 900
+  quota_interval_sec: 60             # 最小 10
+  token_interval_sec: 900            # 最小 60
 update:
   auto: false
 ```
 
-每个 provider 的字段、环境变量和接口说明见 [`docs/providers.md`](docs/providers.md)。
+各渠道完整字段、代理设置（`HTTPS_PROXY`）与新增自定义 Provider 约定见 [`docs/providers.md`](docs/providers.md)。
 
-### 网页资源分析工作台、模型目录与配置面板
+<details>
+<summary>同 Provider 多账号配置与环境变量覆盖</summary>
 
-一行命令启动本地 Web 服务并打开浏览器：
-
-```bash
-llm-usage web
-```
-
-只打印地址、不自动打开浏览器，或指定端口：
-
-```bash
-llm-usage web --no-open
-llm-usage web --port 7788
-```
-
-服务仅绑定 `127.0.0.1` 回环地址，URL 中的令牌仅本次运行有效（终止命令即失效），顶栏可在「资源分析（`/`）」「模型目录（`/models`）」「资源配置（`/config`）」之间切换。分析快照在 `~/.cache/llm-usage/` 下使用 `600` 权限落盘脱敏 SWR 缓存（不含原始绝对路径），重启可秒开并后台静默刷新；模型目录支持实时拉取各渠道可用模型并单个或批量探测连通性；配置页默认只展示密钥掩码，点击「显示 / 隐藏」切换全文，保存前自动备份旧文件为 `config.yaml.bak-<时间戳>` 并触发运行中的 `--watch` 热重载。
-
-### 配置热重载
-
-`watch` 运行期间编辑 `~/.config/llm-usage/config.yaml`，会自动重载 provider、账号和刷新间隔，保留已拉取的数值与变化量基准。实现上监听配置目录并做 50ms 防抖，另有 30 秒兜底检查；目录监听不可用时退回每 2 秒轮询。
-
-配置文件中若残留了当前版本不认识的 provider 键，程序会跳过它并在 `stderr` 温和提示，不会阻塞其他 provider，方便从其他配置迁移。
-
-### 同一个 Provider 配置多个账号
-
-配置实例名可以自定义，额外实例用 `type` 指向已有实现：
+**多账号实例**：用自定义键名配合 `type` 复用内置实现，`label` 区分显示名。环境变量仅作用于内置实例，避免多账号串号：
 
 ```yaml
 providers:
@@ -133,84 +164,7 @@ providers:
     label: "Kimi 个人号"
 ```
 
-`label` 用来在看板上区分账号。环境变量只覆盖内置实例，不会覆盖额外账号，避免多个账号串号。
-
-## 用法
-
-```bash
-# 查看工作日进度、所有启用 provider 的额度和今天的 Token 消耗
-llm-usage
-
-# 只查询指定 provider 或账号实例
-llm-usage --provider kimi
-llm-usage --provider kimi,kimi-2
-
-# 定时刷新模式（←/→ 或 1-4 切换 今日/近7天/本月/今年，↑/↓ 选日，q 或 Ctrl-C 退出）
-llm-usage --watch
-
-# 自定义刷新间隔：额度 30 秒、Token 15 分钟
-llm-usage --watch --interval 30 --token-interval 900
-
-# 打开本地 Tokscale 资源分析工作台与配置面板
-llm-usage web
-
-# JSON 输出
-llm-usage --json
-
-# 检查并自更新到公共 npm 最新版（保留配置）
-llm-usage --update
-
-# 查看配置文件路径
-llm-usage --config
-
-# 交互式配置 provider（自动扫描本机官方凭据并验活，保留已填 Key）
-llm-usage --setup
-
-# 只读扫描本机官方 Provider 凭据并验证可用性（支持 --no-verify 离线快扫 / --json 脱敏输出）
-llm-usage discover
-llm-usage discover --no-verify --json
-
-# 列出内置 provider
-llm-usage --list-providers
-
-# 只查看今天的 Token 消耗
-llm-usage token
-
-# Token 子命令的其余参数会原样交给 Tokscale
-llm-usage token --help
-llm-usage token monthly --light
-llm-usage token tui
-
-# 查看帮助
-llm-usage --help
-```
-
-额度请求失败时，其他 provider 仍会继续显示；Token 统计失败时，额度看板也会照常渲染，并单独报告 Token 错误。
-
-## 性能与功耗
-
-常驻看板（`llm-usage --watch`）针对后台空闲、终端失焦和 Tokscale 子进程做了低功耗优化：
-
-- 支持焦点上报（DECSET 1004）的终端在失焦且空闲时冻结流光、降频到每秒更新倒计时；重新获焦立即恢复 140ms 动画。
-- macOS 上同日后续的 Tokscale 定时统计使用 `taskpolicy` 后台优先级与 `--offline` 离线价格缓存；前台交互查询与非 macOS 环境保持原调度。
-- Web 分析预热限制 Tokscale 并发数；切换日期范围共享元数据与按天、按小时分桶结果；过期缓存采用后台静默刷新。
-
-本机实测（Apple M4 Pro / macOS 26.1、7 个渠道实例，2026-12-15，对比优化前版本）：
-
-| 观测项 | 优化前 | 优化后 | 变化 |
-| --- | ---: | ---: | ---: |
-| `watch` 后台空闲主进程平均功率 | 0.767 mW | **0.277 mW** | -63.9% |
-| `watch` 后台空闲中断唤醒 | 16.25 次/秒 | **2.13 次/秒** | -86.9% |
-| `watch` 后台空闲物理内存 | 69.39 MB | **41.05 MB** | -40.8% |
-| 后台 `tokscale --today` 单次能耗 | 10.80–11.55 J | **2.14 J** | 约 -80% |
-| `web` 无缓存预热进程树峰值内存 | 2,784.3 MB | **963.4 MB** | -65.4% |
-| `web` 冷预热并发 Tokscale 子进程 | 8 | **2** | -75% |
-
-功率仅计进程自身 CPU 能耗，不含终端绘制等系统开销；结果随本机会话量和缓存状态变化。`llm-usage --json` 每次仍会重新扫描本地会话，状态栏轮询建议保留较长间隔（例如 900 秒）。
-
-## 环境变量覆盖
-
-配置优先级：`环境变量 > config.yaml > 默认配置`。凭证类变量存在时会自动启用对应 provider，显式设置 `*_ENABLED=false` 可以关闭自动启用。
+**环境变量覆盖**（优先级：`环境变量 > config.yaml > 默认值`；凭证类变量存在时自动启用对应渠道，显式设 `*_ENABLED=false` 可关闭）：
 
 ```bash
 export LLM_USAGE_KIMI_API_KEY="..."
@@ -222,56 +176,67 @@ export LLM_USAGE_CLAUDE_ACCESS_TOKEN="..."
 export LLM_USAGE_GROK_AUTH_PATH="~/.grok/auth.json"
 export LLM_USAGE_WATCH_QUOTA_INTERVAL_SEC=60
 export LLM_USAGE_WATCH_TOKEN_INTERVAL_SEC=900
-export LLM_USAGE_NO_UPDATE_CHECK=1         # 关闭启动时的版本检查
-export LLM_USAGE_REGISTRY="https://registry.npmjs.org"  # 自定义更新检查/升级源
+export LLM_USAGE_NO_UPDATE_CHECK=1
+export LLM_USAGE_REGISTRY="https://registry.npmjs.org"
 ```
 
-## 开发
+</details>
 
-```bash
-pnpm install
-pnpm test
-pnpm lint
-pnpm pack
-```
+### 命令速查
 
-目录结构：
+| 命令 | 作用 |
+| --- | --- |
+| `llm-usage` | 输出工作日进度、已启用渠道额度与今日 Token 汇总 |
+| `llm-usage -p kimi,kimi-2` | 仅查询指定 Provider 或多账号实例 |
+| `llm-usage -w --interval 30 --token-interval 900` | 启动常驻实时看板并自定义额度 / Token 刷新间隔（秒） |
+| `llm-usage --json` | 输出结构化 JSON（额度与 Token 字段独立容错） |
+| `llm-usage discover [--no-verify] [--json]` | 只读扫描本机官方凭据；支持离线快扫与脱敏 JSON 输出 |
+| `llm-usage web [--port N] [--no-open]` | 启动本地 Web 服务（`/` 分析、`/models` 目录、`/config` 配置） |
+| `llm-usage token [args...]` | 查看今日 Token；带参数时原样透传给 Tokscale（如 `monthly --light`、`tui`） |
+| `llm-usage --setup` / `--config` / `--list-providers` | 交互式配置向导 / 打印配置文件路径 / 列出内置 Provider |
+| `llm-usage --update` | 检查并原地升级 `@michaelooo/llm-usage` 与内置 `@tokscale/cli` |
+
+## 项目结构与开发
 
 ```text
-bin/                  CLI 入口
-src/providers/        5 个公网 provider 实现（kimi / glm / codex / claude / grok）
-src/web/              Tokscale 资源分析工作台、模型目录与连通性探测、配置面板
-src/                  配置、终端看板、watch、历史趋势、工作日进度、更新检查与 Token 统计
-test/                 自动化测试与属性测试
+bin/llm-usage.mjs      CLI 入口与子命令分发
+src/providers/         5 个公网 Provider 实现与统一模型探测
+src/web/               本地 Web 服务、Tokscale 分析工作台、模型目录与配置页
+src/discover.mjs       纯 JS 本机官方凭据扫描与并发验活引擎
+src/                   配置热重载、终端看板、watch、历史趋势、Tokscale 与自更新
+test/                  23 个测试文件 / 266 项自动化与属性测试
+docs/                  在线交互式介绍页（GitHub Pages）与配置/发版文档
+.github/workflows/     OIDC 自动发版与 GitHub Pages 部署流水线
 ```
 
-### Git 钩子
+开发环境要求：**Node.js >= 18**、**pnpm 8**（`packageManager: pnpm@8.15.9`），使用 Biome 进行静态检查、Node 原生 `node:test` 运行测试。
 
-仓库内置两个零依赖 Git 钩子：
+| 命令 | 说明 |
+| --- | --- |
+| `pnpm install` | 安装依赖并自动配置 `core.hooksPath` 启用 `.githooks/` |
+| `pnpm lint` | 运行 Biome 静态检查（`pre-commit` 自动执行） |
+| `pnpm test` | 运行全部 266 项单元测试与属性测试（`pre-push` 自动执行） |
+| `pnpm build` | 执行 `pnpm pack` 检查 npm 发布包产物 |
 
-- `pre-commit`：提交前运行 `pnpm lint`
-- `pre-push`：推送前运行 `pnpm test` 全量测试
+<details>
+<summary>发版与 Git 钩子维护说明</summary>
 
-安装依赖时，`prepare` 脚本会自动设置 `core.hooksPath`。如果只执行了 `git clone` 还没有安装依赖，可以手动启用：
+仅执行 `git clone` 尚未运行 `pnpm install` 时，可手动启用本地钩子：
 
 ```bash
 git config core.hooksPath .githooks
 ```
 
-钩子默认不替代 CI；它只是尽早拦截本地明显错误。测试必须保持环境无关，避免某台机器能推送、另一台机器每次都被钩子拦住。
-
-## 发布
-
-采用 npm [Trusted Publishing](https://docs.npmjs.com/trusted-publishers)：推送 `v` 开头的 tag 触发 GitHub Actions，用 OIDC 临时凭证发布，不需要任何 npm token 或 secret。流程：校验 tag 与 `package.json` 版本一致 → lint → test → 发布到 npm（自动生成 provenance）→ 创建 GitHub Release。
-
-### 日常发版
+日常发版通过 tag 触发 `.github/workflows/publish.yml`（OIDC Trusted Publishing）：
 
 ```bash
-npm version patch   # 或 minor / major：更新 package.json 版本、提交并打 tag
+npm version patch   # 或 minor / major
 git push --follow-tags
 ```
 
-配置过程中的约束与踩坑记录见 [`docs/release.md`](docs/release.md)。
+Trusted Publishing 约束与踩坑记录见 [`docs/release.md`](docs/release.md)。
+
+</details>
 
 ## License
 
