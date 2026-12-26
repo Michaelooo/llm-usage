@@ -174,12 +174,77 @@ export function tokenUsageDetail(report) {
   return `今天 · 全部本地来源 · ${clientCount} 个客户端 / ${entries.length} 条记录 · 费用为估算`;
 }
 
+export const COST_ANALOGY_CATEGORIES = [
+  { group: 'food', icon: '🍔', price: 25, phrase: count => `够你多吃约 ${count} 个汉堡` },
+  { group: 'food', icon: '🥞', price: 12, phrase: count => `够你吃约 ${count} 套煎饼果子` },
+  { group: 'food', icon: '🍜', price: 22, phrase: count => `够你嗦约 ${count} 碗兰州拉面` },
+  { group: 'food', icon: '🍲', price: 30, phrase: count => `够你吃约 ${count} 顿麻辣烫` },
+  { group: 'food', icon: '🫕', price: 100, phrase: count => `够你约 ${count} 次火锅局` },
+  { group: 'food', icon: '🍢', price: 80, phrase: count => `够你约 ${count} 次烧烤局` },
+  { group: 'food', icon: '🥟', price: 20, phrase: count => `够你吃约 ${count} 笼小笼包` },
+  { group: 'food', icon: '🍜', price: 25, phrase: count => `够你嗦约 ${count} 碗螺蛳粉` },
+  { group: 'food', icon: '🍱', price: 35, phrase: count => `够你点约 ${count} 次外卖` },
+  { group: 'drink', icon: '☕', price: 18, phrase: count => `够你续命约 ${count} 杯咖啡` },
+  { group: 'drink', icon: '🧋', price: 20, phrase: count => `够你喝约 ${count} 杯奶茶` },
+  { group: 'drink', icon: '🥤', price: 15, phrase: count => `够你喝约 ${count} 杯冰美式` },
+  { group: 'drink', icon: '🍋', price: 15, phrase: count => `够你喝约 ${count} 杯柠檬茶` },
+  { group: 'drink', icon: '🏪', price: 8, phrase: count => `够你买约 ${count} 次便利店饮料` },
+  { group: 'entertainment', icon: '🎬', price: 40, phrase: count => `够你多看约 ${count} 场电影` },
+  { group: 'entertainment', icon: '🎤', price: 100, phrase: count => `够你唱约 ${count} 次 KTV` },
+  { group: 'entertainment', icon: '🎲', price: 120, phrase: count => `够你玩约 ${count} 局剧本杀` },
+  { group: 'entertainment', icon: '🎮', price: 30, phrase: count => `够你续约 ${count} 个月游戏会员` },
+  { group: 'entertainment', icon: '📺', price: 25, phrase: count => `够你续约 ${count} 个月视频会员` },
+  { group: 'entertainment', icon: '🏸', price: 50, phrase: count => `够你打约 ${count} 场羽毛球` },
+  { group: 'transport', icon: '🚇', price: 6, phrase: count => `够你坐约 ${count} 次地铁` },
+  { group: 'transport', icon: '🚲', price: 2, phrase: count => `够你骑约 ${count} 次共享单车` },
+  { group: 'transport', icon: '🚕', price: 25, phrase: count => `够你打约 ${count} 次网约车` },
+  { group: 'transport', icon: '🚖', price: 14, phrase: count => `够你付约 ${count} 次出租车起步价` },
+  { group: 'life', icon: '💈', price: 50, phrase: count => `够你剪约 ${count} 次头发` },
+  { group: 'life', icon: '🚗', price: 35, phrase: count => `够你洗约 ${count} 次车` },
+  { group: 'life', icon: '🛒', price: 50, phrase: count => `够你买约 ${count} 次超市零食` },
+  { group: 'life', icon: '🌙', price: 30, phrase: count => `够你吃约 ${count} 次便利店夜宵` },
+  { group: 'life', icon: '🧺', price: 25, phrase: count => `够你送洗约 ${count} 次衣服` },
+  { group: 'life', icon: '🎁', price: 59, phrase: count => `够你抽约 ${count} 个盲盒` },
+];
+
+const COST_ANALOGY_GROUPS = ['food', 'drink', 'entertainment', 'transport', 'life'];
+const COST_ANALOGY_USD_TO_CNY = 7.2;
+
+function formatApproxCount(value) {
+  return fmtNumber(Math.max(1, Math.round(value)));
+}
+
+function dailyAnalogies(now = Date.now()) {
+  const date = new Date(now);
+  const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000);
+  const firstGroup = COST_ANALOGY_GROUPS[day % COST_ANALOGY_GROUPS.length];
+  const secondGroup = COST_ANALOGY_GROUPS[(day + 2) % COST_ANALOGY_GROUPS.length];
+  const firstItems = COST_ANALOGY_CATEGORIES.filter(item => item.group === firstGroup);
+  const secondItems = COST_ANALOGY_CATEGORIES.filter(item => item.group === secondGroup);
+  return [
+    firstItems[day % firstItems.length],
+    secondItems[(day + 1) % secondItems.length],
+  ];
+}
+
+export function tokenAnalogyLine(totalCost, columns = terminalColumns(), now = Date.now()) {
+  const cost = Number(totalCost);
+  const [first, second] = dailyAnalogies(now);
+  const text = Number.isFinite(cost) && cost > 0
+    ? `💸 这波 AI 消耗粗算约 ¥${fmtNumber(Math.round(cost * COST_ANALOGY_USD_TO_CNY))}，${first.phrase(formatApproxCount(cost * COST_ANALOGY_USD_TO_CNY / first.price))} ${first.icon}；${second.phrase(formatApproxCount(cost * COST_ANALOGY_USD_TO_CNY / second.price))} ${second.icon}`
+    : '✨ 今日 Token 已记账，估算费用暂不可用，先不乱换算 🧾';
+  return visualTruncateAnsi(`  ${COLORS.magenta}${text}${RESET}`, Math.max(1, columns - 1));
+}
+
 // 表格渲染抽成纯函数，一次性输出和 watch 看板共用同一套排版
-export function buildTokenUsageLines(report, { columns = terminalColumns(), spaced = true } = {}) {
+export function buildTokenUsageLines(report, { columns = terminalColumns(), spaced = true, now = Date.now() } = {}) {
   const entries = (report.entries || []).filter(entry => tokenTotal(entry) > 0 || entry.cost > 0);
 
   if (entries.length === 0) {
-    return [`  ${DIM}今天尚未发现 Token 使用记录${RESET}`];
+    return [
+      `  ${DIM}今天尚未发现 Token 使用记录${RESET}`,
+      tokenAnalogyLine(0, columns, now),
+    ];
   }
 
   const expanded = columns >= 120;
@@ -250,6 +315,7 @@ export function buildTokenUsageLines(report, { columns = terminalColumns(), spac
     + (report.totalCacheWrite || 0);
   lines.push(`  ${DIM}${'─'.repeat(Math.max(0, visualWidth(renderRow(rows[0]))))}${RESET}`);
   lines.push(`  ${BOLD}合计${RESET}  ${formatTokens(totalTokens)} Token · ${fmtNumber(report.totalMessages || 0)} 条消息 · ${COLORS.green}${fmtUsd(report.totalCost || 0)}${RESET}`);
+  lines.push(tokenAnalogyLine(report.totalCost || 0, columns, now));
   return lines;
 }
 

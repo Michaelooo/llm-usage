@@ -10,10 +10,30 @@ import {
   isStale,
   MAX_EVENTS,
 } from '../src/watch.mjs';
-import { renderDashboard } from '../src/renderer.mjs';
+import { buildTokenUsageLines, renderDashboard, tokenAnalogyLine } from '../src/renderer.mjs';
 import { stripAnsi, visualWidth } from '../src/utils.mjs';
 
 const START = 1_700_000_000_000;
+
+test('今日 Token 合计下面显示国内生活类比，并按本地零点轮换', () => {
+  const report = {
+    entries: [{ client: 'claude', provider: 'Google', model: 'test', input: 8_000, output: 4_000 }],
+    totalInput: 8_000,
+    totalOutput: 4_000,
+    totalMessages: 3,
+    totalCost: 45.08,
+  };
+  const lines = buildTokenUsageLines(report, { columns: 120, spaced: false, now: new Date(2026, 11, 26).getTime() });
+  const analogy = stripAnsi(lines.at(-1));
+  assert.match(analogy, /💸/);
+  assert.match(analogy, /够你/);
+  assert.match(analogy, /视频会员|盲盒|汉堡|电影|咖啡|共享单车|小笼包/);
+  assert.ok(visualWidth(lines.at(-1)) <= 120);
+
+  const before = stripAnsi(tokenAnalogyLine(45.08, 120, new Date(2026, 11, 26, 23, 59).getTime()));
+  const after = stripAnsi(tokenAnalogyLine(45.08, 120, new Date(2026, 11, 27, 0, 1).getTime()));
+  assert.notEqual(before, after);
+});
 
 function quotaResult(remaining, { meta = '' } = {}) {
   return {
