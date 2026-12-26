@@ -32,6 +32,10 @@ export const PROVIDER_FIELDS = {
   grok: [
     { key: 'auth_path', label: 'auth.json 路径', type: 'text', help: 'Grok CLI 登录后的凭证文件，无需填 Key，grok login 后自动读取' },
   ],
+  antigravity: [
+    { key: 'cli_path', label: 'agy 命令路径', type: 'text', help: '官方 Antigravity CLI 路径，默认 agy（自动回退 ~/.local/bin/agy），不读取任何凭据' },
+    { key: 'min_interval_sec', label: '最小拉取间隔', type: 'number', unit: '秒', min: 60, help: '防高频请求风控的本地缓存时间，默认 300 秒（最低 60 秒）' },
+  ],
 };
 
 export const WATCH_FIELDS = [
@@ -202,7 +206,11 @@ export function validateForm(form, stored) {
       if (field.type === 'number') {
         if (String(value).trim() === '') continue;
         const number = Number(value);
-        if (!Number.isFinite(number) || number <= 0) {
+        if (field.min !== undefined) {
+          if (!Number.isFinite(number) || number < field.min) {
+            errors.push({ path: `${name}.${field.key}`, message: `${field.label} 必须是不小于 ${field.min} 的数字` });
+          }
+        } else if (!Number.isFinite(number) || number <= 0) {
           errors.push({ path: `${name}.${field.key}`, message: `${field.label} 必须是大于 0 的数字` });
         }
         continue;

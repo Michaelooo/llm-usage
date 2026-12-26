@@ -41,7 +41,8 @@
 | 终端概览与实时看板 | `llm-usage` / `--watch` | 工作日进度流光条、并发额度查询、变化量（delta）追踪、60% / 85% 阈值着色；支持 `←/→` 或 `1-4` 切换「今日 / 近 7 天 / 本月 / 今年」与 `↑/↓` 逐日下钻 | [在线模拟](https://michaelooo.github.io/llm-usage/#terminal-lab) |
 | 凭据自动发现与验活 | `llm-usage discover` / `--setup` | 只读扫描各家官方 CLI（Claude Code、Codex、Grok、Kimi CLI）、OpenCode 配置与标准环境变量，并发联网验活并输出实时额度预览 | [扫描引擎](src/discover.mjs) |
 | 本地资源分析工作台 | `llm-usage web`（`/`） | 离线 Tokscale 工作台：今日 / 7 天 / 30 天 / 自定义范围、客户端 / 项目 / 模型联动筛选、按真实消息时间日/小时精确分桶、会话下钻与 CSV 导出 | [工作台预览](https://michaelooo.github.io/llm-usage/#workbench) |
-| 模型目录与连通性探测 | `llm-usage web`（`/models`） | 实时拉取 5 大渠道可用模型（按 `(type, base_url)` 自动去重），支持单个、多选与全量分批流式探测（首包即断、跳过生图/视频模型）并与近 7 天本地调用对照 | [模型服务](src/web/models.mjs) |
+| 效率分析与 AI 智能诊断 | `llm-usage web`（`/efficiency`） | 成本集中度分位数、缓存复用构成、异常关注会话下钻与可选 AI 智能诊断（默认关闭、仅发匿名聚合指标、内置 3 套可编辑系统提示词预设、结构化报告持久化与会话/模型联动） | [诊断模块](src/web/diagnosis.mjs) |
+| 模型目录与连通性探测 | `llm-usage web`（`/models`） | 实时拉取 5 大对话渠道可用模型（按 `(type, base_url)` 自动去重），支持单个、多选与全量分批流式探测（首包即断、跳过生图/视频模型）并与近 7 天本地调用对照 | [模型服务](src/web/models.mjs) |
 | 统一 Web 配置面板 | `llm-usage web`（`/config`） | 顶部一键扫描并勾选添加本机凭据、未启用渠道折叠、密钥双向显隐、单渠道实时测速与环境变量覆盖提示，保存前自动备份并触发 `--watch` 热重载 | [Web 服务](src/web/server.mjs) |
 | Tokscale 透传与自更新 | `llm-usage token` / `--update` | 默认查看今日 Token 消耗，其余参数原样透传给内置 `@tokscale/cli`；`--update` 原地安全升级主包与 `@tokscale/cli` 并保留本地配置与历史缓存 | [更新模块](src/update.mjs) |
 
@@ -54,8 +55,9 @@
 | Kimi Coding | `kimi` | 周限额 / 5 小时滑动窗口 | `api_key`（支持 Kimi CLI / OpenCode 自动发现） | [配置文档](docs/providers.md) |
 | GLM Coding Pro | `glm` | 5 小时 Token / 月度 MCP 次数 | `api_key` + 可选 `cookie` | [配置文档](docs/providers.md) |
 | Grok（SuperGrok） | `grok` | 会员周期额度与重置时间 | `~/.grok/auth.json`（`grok login` 后零配置） | [配置文档](docs/providers.md) |
+| Antigravity | `antigravity` | 5 小时 / 周限额（Gemini & 三方分组） | 本机官方 `agy` CLI（零凭据读取、内置 5 分钟缓存） | [配置文档](docs/providers.md) |
 
-所有内置 Provider 均支持同实现多账号实例（通过 `type` + `label` 区分），并已统一接入 Web 模型目录与连通性探测。
+所有内置 Provider 均支持同实现多账号实例（通过 `type` + `label` 区分）；除仅支持额度查询的 Antigravity 外，其余 5 个渠道均已接入 Web 模型目录、连通性探测与 AI 诊断。
 
 ## 工程亮点
 
@@ -174,6 +176,9 @@ export LLM_USAGE_CODEX_ACCESS_TOKEN="..."
 export LLM_USAGE_CODEX_AUTH_PATH="~/.codex/auth.json"
 export LLM_USAGE_CLAUDE_ACCESS_TOKEN="..."
 export LLM_USAGE_GROK_AUTH_PATH="~/.grok/auth.json"
+export LLM_USAGE_ANTIGRAVITY_ENABLED=true
+export LLM_USAGE_ANTIGRAVITY_CLI_PATH="agy"
+export LLM_USAGE_ANTIGRAVITY_MIN_INTERVAL_SEC=300
 export LLM_USAGE_WATCH_QUOTA_INTERVAL_SEC=60
 export LLM_USAGE_WATCH_TOKEN_INTERVAL_SEC=900
 export LLM_USAGE_NO_UPDATE_CHECK=1
@@ -191,7 +196,7 @@ export LLM_USAGE_REGISTRY="https://registry.npmjs.org"
 | `llm-usage -w --interval 30 --token-interval 900` | 启动常驻实时看板并自定义额度 / Token 刷新间隔（秒） |
 | `llm-usage --json` | 输出结构化 JSON（额度与 Token 字段独立容错） |
 | `llm-usage discover [--no-verify] [--json]` | 只读扫描本机官方凭据；支持离线快扫与脱敏 JSON 输出 |
-| `llm-usage web [--port N] [--no-open]` | 启动本地 Web 服务（`/` 分析、`/models` 目录、`/config` 配置） |
+| `llm-usage web [--port N] [--no-open]` | 启动本地 Web 服务（`/` 资源分析、`/efficiency` 效率与诊断、`/models` 目录、`/config` 配置） |
 | `llm-usage token [args...]` | 查看今日 Token；带参数时原样透传给 Tokscale（如 `monthly --light`、`tui`） |
 | `llm-usage --setup` / `--config` / `--list-providers` | 交互式配置向导 / 打印配置文件路径 / 列出内置 Provider |
 | `llm-usage --update` | 检查并原地升级 `@michaelooo/llm-usage` 与内置 `@tokscale/cli` |
@@ -200,11 +205,11 @@ export LLM_USAGE_REGISTRY="https://registry.npmjs.org"
 
 ```text
 bin/llm-usage.mjs      CLI 入口与子命令分发
-src/providers/         5 个公网 Provider 实现与统一模型探测
-src/web/               本地 Web 服务、Tokscale 分析工作台、模型目录与配置页
+src/providers/         6 个公网 Provider 实现与统一模型探测
+src/web/               本地 Web 服务、Tokscale 分析与效率/诊断工作台、模型目录与配置页
 src/discover.mjs       纯 JS 本机官方凭据扫描与并发验活引擎
 src/                   配置热重载、终端看板、watch、历史趋势、Tokscale 与自更新
-test/                  23 个测试文件 / 266 项自动化与属性测试
+test/                  26 个测试文件 / 288 项自动化与属性测试
 docs/                  在线交互式介绍页（GitHub Pages）与配置/发版文档
 .github/workflows/     OIDC 自动发版与 GitHub Pages 部署流水线
 ```
@@ -215,7 +220,7 @@ docs/                  在线交互式介绍页（GitHub Pages）与配置/发�
 | --- | --- |
 | `pnpm install` | 安装依赖并自动配置 `core.hooksPath` 启用 `.githooks/` |
 | `pnpm lint` | 运行 Biome 静态检查（`pre-commit` 自动执行） |
-| `pnpm test` | 运行全部 266 项单元测试与属性测试（`pre-push` 自动执行） |
+| `pnpm test` | 运行全部 288 项单元测试与属性测试（`pre-push` 自动执行） |
 | `pnpm build` | 执行 `pnpm pack` 检查 npm 发布包产物 |
 
 <details>

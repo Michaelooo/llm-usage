@@ -144,13 +144,35 @@
   grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr);
   gap: 14px;
   margin-bottom: 14px;
+  align-items: stretch;
+}
+.charts-grid > .panel,
+.breakdown-grid > .panel,
+.eff-grid > .panel {
+  display: flex;
+  flex-direction: column;
 }
 .breakdown-grid {
   display: grid;
   grid-template-columns: minmax(280px, 0.95fr) minmax(0, 1.45fr);
   gap: 14px;
   margin-bottom: 14px;
-  align-items: start;
+  align-items: stretch;
+}
+.breakdown-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.breakdown-body.is-expanded {
+  max-height: 448px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+.breakdown-footer {
+  margin-top: auto;
 }
 
 .trend-summary {
@@ -167,7 +189,14 @@
 }
 .trend-summary span { color: var(--ink-3); font-size: 12px; }
 .trend-note { padding: 4px 18px 0; color: var(--ink-3); font-size: 12px; }
-.chart-wrap { position: relative; padding: 8px 14px 12px; }
+.chart-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 8px 14px 12px;
+}
 .chart-keyboard {
   display: block;
   width: 100%;
@@ -204,7 +233,13 @@
 .chart-tooltip .tip-row { display: flex; justify-content: space-between; gap: 16px; margin-top: 3px; font-variant-numeric: tabular-nums; }
 .chart-table { margin: 0 16px 14px; max-height: 300px; overflow: auto; }
 
-.hourly-body { padding: 14px 16px 12px; }
+.hourly-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 14px 16px 12px;
+}
 .hourly-scroll { overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
 .hourly-canvas { min-width: 320px; position: relative; }
 .hourly-ref {
@@ -270,13 +305,44 @@
   font-size: 12px;
 }
 .hour-readout strong { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-.chart-data { margin: 0 16px 12px; color: var(--ink-2); font-size: 12px; }
-.chart-data summary { cursor: pointer; padding: 6px 0; font-weight: 500; }
+.chart-data {
+  margin-top: auto;
+  padding: 9px 16px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.chart-data summary { font-weight: 500; padding: 2px 0; }
+.chart-data summary:hover { color: var(--ink); }
+.chart-data .table-wrap {
+  margin-top: 10px;
+  max-height: 220px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
 
-.project-list { padding: 6px 12px 10px; display: grid; gap: 2px; }
+.project-head {
+  display: grid;
+  grid-template-columns: minmax(110px, 1.15fr) minmax(60px, 1fr) 74px;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--surface);
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 600;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.project-head span:last-child { text-align: right; }
+
+.project-list { padding: 6px 12px 10px; display: grid; gap: 2px; align-content: start; flex: 1; }
 .project-row {
   width: 100%;
-  min-height: 46px;
+  min-height: 55px;
   display: grid;
   grid-template-columns: minmax(110px, 1.15fr) minmax(60px, 1fr) 74px;
   gap: 12px;
@@ -292,7 +358,7 @@
 .project-info { min-width: 0; }
 .project-name {
   display: block;
-  overflow: hidden;
+  overflow: clip;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
@@ -301,7 +367,7 @@
 }
 .project-sub {
   display: block;
-  overflow: hidden;
+  overflow: clip;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--ink-3);
@@ -312,7 +378,7 @@
   height: 7px;
   border-radius: 999px;
   background: var(--surface-2);
-  overflow: hidden;
+  overflow: clip;
 }
 .project-bar span {
   display: block;
@@ -341,6 +407,22 @@
 .model-name:hover { color: var(--accent); text-decoration: underline; }
 .model-row-active td { background: var(--accent-soft); }
 .model-meta { display: block; color: var(--ink-3); font-size: 12px; margin-top: 2px; }
+.breakdown-grid td {
+  padding: 7px 14px;
+}
+.breakdown-grid .model-name {
+  display: block;
+  max-width: 240px;
+  overflow: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.breakdown-grid .model-meta {
+  max-width: 240px;
+  overflow: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .inline-meter {
   display: inline-block;
   width: 48px;
@@ -437,6 +519,752 @@
   .session-actions .button { flex: 1; }
   .stat-value { font-size: 24px; }
 }
+
+.filter-chip, .session-detail h2, .session-actions .button { overflow-wrap: anywhere; max-width: 100%; white-space: normal; }
+
+/* 效率分析排版与视觉系统 */
+.eff-notes { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; color: var(--ink-2); font-size: 12px; }
+.eff-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 14px;
+  margin-bottom: 14px;
+  align-items: stretch;
+}
+.eff-help { padding: 10px 2px 14px; color: var(--ink-2); font-size: 12px; }
+.panel .eff-help { padding: 10px 16px; border-top: 1px solid var(--line-soft); }
+.eff-help > summary { color: var(--accent); font-weight: 500; padding: 2px 0; }
+.eff-help > summary:hover { color: var(--ink); }
+.eff-help p { margin: 8px 0 0; line-height: 1.65; }
+
+.eff-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+.eff-share-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.eff-track {
+  display: flex;
+  height: 8px;
+  margin: 10px 0 8px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: clip;
+  gap: 1px;
+}
+#eff-fill { height: 100%; background: var(--chart); transition: width 0.2s ease; }
+#eff-fill-write { height: 100%; background: var(--good); transition: width 0.2s ease; }
+.eff-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.eff-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.eff-legend-dot { width: 8px; height: 8px; border-radius: 999px; flex: none; }
+.eff-legend-dot.read { background: var(--chart); }
+.eff-legend-dot.write { background: var(--good); }
+.eff-legend-dot.plain { background: var(--surface-3); border: 1px solid var(--line); }
+
+.eff-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.eff-metric-cell {
+  padding: 10px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  min-width: 0;
+}
+.eff-metric-cell dt {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 500;
+}
+.eff-metric-cell dd {
+  margin: 3px 0 0;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+.eff-ratio-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: 13px;
+}
+.eff-ratio-row span { color: var(--ink-2); }
+.eff-ratio-row strong { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.eff-panel-footer { margin-top: auto; }
+#efficiency .stat-value { overflow-wrap: anywhere; }
+#efficiency .model-name { max-width: 340px; overflow-wrap: anywhere; white-space: normal; }
+#efficiency .model-meta { max-width: 340px; overflow-wrap: anywhere; white-space: normal; }
+
+.eff-attention-list {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.eff-attention-list.is-expanded {
+  max-height: 440px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+.eff-attention-list .empty-state {
+  margin: auto 0;
+}
+.eff-row {
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--line-soft);
+  transition: background-color 0.12s ease;
+}
+.eff-row:hover { background: var(--surface-2); }
+.eff-row:last-child { border-bottom: none; }
+.eff-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+.eff-row-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+.eff-row .session-title-btn {
+  font-weight: 600;
+  font-size: 13px;
+  min-width: 0;
+}
+.eff-client-tag {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  color: var(--ink-2);
+  font: 11px/1.4 var(--mono);
+}
+.eff-row-stats {
+  flex: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.eff-row-cost { font-size: 13px; font-weight: 600; color: var(--ink); }
+.eff-row-tokens { font-size: 12px; color: var(--ink-3); }
+.eff-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.eff-reason-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.eff-reason-tag.warn {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.eff-reason-tag strong { font-weight: 600; }
+
+/* AI 智能诊断工作台（效率分析核心能力 · Operate 模式视觉主角） */
+.diagnosis-panel {
+  margin-bottom: 16px;
+  overflow: clip;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.diagnosis-panel.is-active {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
+}
+.diagnosis-panel .panel-head {
+  padding: 12px 16px;
+  gap: 10px 12px;
+}
+.diagnosis-panel.is-active .panel-head {
+  background: linear-gradient(180deg, var(--accent-soft) 0%, transparent 100%);
+}
+.diagnosis-head-lead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.diagnosis-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.diagnosis-mark .icon { width: 16px; height: 16px; }
+.diagnosis-title-stack {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.diagnosis-preset-select {
+  min-height: 32px;
+  min-width: 146px;
+  font-size: 12px;
+}
+.diagnosis-config-btn .icon-chevron {
+  width: 14px;
+  height: 14px;
+  transition: rotate 0.18s ease;
+}
+.diagnosis-config-btn[aria-expanded="true"] {
+  background: var(--surface-2);
+  border-color: var(--ink-3);
+}
+.diagnosis-config-btn[aria-expanded="true"] .icon-chevron {
+  rotate: 180deg;
+}
+.diagnosis-run-btn {
+  min-height: 34px;
+  padding: 0 14px;
+}
+.diagnosis-body {
+  padding: 14px 16px 16px;
+  display: grid;
+  gap: 12px;
+}
+.diagnosis-standby {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+}
+.diagnosis-intro {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.diagnosis-privacy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.diagnosis-privacy-pill .icon { width: 14px; height: 14px; }
+.diagnosis-disclosure { margin: 0; }
+.diagnosis-config-box {
+  padding: 14px 16px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  display: grid;
+  gap: 14px;
+}
+.diagnosis-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.diagnosis-enable {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.diagnosis-switch-note {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.diagnosis-fields {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) minmax(200px, 1.2fr);
+  gap: 10px;
+  align-items: end;
+}
+.diagnosis-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.diagnosis-field-label {
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+.diagnosis-fields .select,
+.diagnosis-fields .input {
+  width: 100%;
+  min-width: 0;
+}
+.diagnosis-prompt-section {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+.diagnosis-prompt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+.diagnosis-prompt-head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.diagnosis-prompt-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.diagnosis-prompt-count {
+  color: var(--ink-3);
+  font: 11px var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.diagnosis-prompt-input {
+  width: 100%;
+  min-height: 92px;
+  padding: 10px 12px;
+  line-height: 1.6;
+  resize: vertical;
+  font-size: 13px;
+}
+.diagnosis-prompt-help {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.diagnosis-save-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+}
+.button.needs-save {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.button.needs-save:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  filter: brightness(0.97);
+}
+.diagnosis-suggestions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.diagnosis-model-chip {
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font: 12px var(--mono);
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+.diagnosis-model-chip:hover {
+  border-color: var(--ink-3);
+  color: var(--ink);
+}
+.diagnosis-model-chip.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.diagnosis-scope {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.55;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.diagnosis-scope .icon {
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  color: var(--ink-3);
+}
+.diagnosis-status {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.diagnosis-status.ok { color: var(--good); font-weight: 500; }
+.diagnosis-status.warn { color: var(--warning); font-weight: 500; }
+.diagnosis-status.err { color: var(--danger); font-weight: 500; }
+
+.diagnosis-loading {
+  padding: 14px 16px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  display: grid;
+  gap: 10px;
+}
+.diagnosis-loading-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.diagnosis-loading-bars {
+  display: grid;
+  gap: 8px;
+}
+
+.diagnosis-result-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow: clip;
+}
+.diagnosis-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--surface-2);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.diagnosis-result-head strong { color: var(--ink); font-weight: 600; }
+.diagnosis-result-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.diagnosis-stale-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 12px;
+}
+.diagnosis-stale-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.diagnosis-result {
+  margin: 0;
+  padding: 14px 16px;
+  color: var(--ink);
+  font: 13px/1.75 var(--sans);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* 结构化诊断视图（方案 A：结论抬头 + 依据与行动双栏 + 会话/模型双向联动） */
+.diagnosis-structured {
+  padding: 16px;
+  display: grid;
+  gap: 14px;
+}
+.diagnosis-verdict {
+  padding: 14px 16px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  display: grid;
+  gap: 6px;
+}
+.diagnosis-verdict-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.diagnosis-verdict h3 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.diagnosis-verdict p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.diagnosis-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+.diagnosis-col-card {
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.diagnosis-col-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.diagnosis-col-stack > .diagnosis-col-card:first-child {
+  flex: 1;
+}
+.diagnosis-col-head {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.diagnosis-col-head h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.diagnosis-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.diagnosis-finding-item {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--line-soft);
+  display: grid;
+  gap: 5px;
+}
+.diagnosis-finding-item:last-child { border-bottom: 0; }
+.diagnosis-item-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.4;
+}
+.diagnosis-item-detail {
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.diagnosis-action-item {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--line-soft);
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  transition: background-color 0.14s ease, opacity 0.14s ease;
+}
+.diagnosis-action-item:last-child { border-bottom: 0; }
+.diagnosis-action-item:hover { background: var(--surface-2); }
+.diagnosis-action-item .check-box { margin-top: 2px; }
+.diagnosis-action-item.is-done .diagnosis-item-title {
+  text-decoration: line-through;
+  color: var(--ink-3);
+}
+.diagnosis-action-item.is-done .diagnosis-item-detail {
+  opacity: 0.72;
+}
+.diagnosis-action-main {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.diagnosis-action-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.diagnosis-action-label {
+  cursor: pointer;
+}
+.diagnosis-anchors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+.diagnosis-anchor {
+  min-height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.diagnosis-anchor:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.diagnosis-anchor .icon { width: 12px; height: 12px; }
+.diagnosis-verify-body {
+  padding: 12px 14px;
+  display: grid;
+  gap: 10px;
+}
+.diagnosis-verify-target {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.55;
+  font-weight: 500;
+}
+.diagnosis-metric-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.diagnosis-baseline-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 9px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.diagnosis-baseline-cell {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.diagnosis-baseline-cell span {
+  color: var(--ink-3);
+  font-size: 11px;
+}
+.diagnosis-baseline-cell strong {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.diagnosis-verify-caveat {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.eff-price-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 8px;
+  align-items: end;
+  margin-top: 10px;
+}
+.eff-price-form label { display: grid; gap: 5px; color: var(--ink-2); font-size: 12px; font-weight: 500; }
+.eff-price-form .input { min-width: 0; width: 100%; min-height: 34px; }
+
+@media (pointer: coarse) {
+  .diagnosis-enable { min-block-size: 44px; }
+}
+@media (max-width: 960px) {
+  .diagnosis-columns { grid-template-columns: 1fr; }
+}
+@media (max-width: 860px) { .eff-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .diagnosis-fields { grid-template-columns: 1fr; }
+  .diagnosis-baseline-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .breakdown-grid .model-name, .breakdown-grid .model-meta { max-width: none; }
+}
+@media (max-width: 440px) {
+  #eff-costs .stat { padding: 12px; }
+  #eff-costs .stat-value { font-size: 20px; }
+  .week-pill { display: none; }
+  .toolbar .segmented { max-width: 100%; flex-wrap: wrap; }
+  .eff-price-form { grid-template-columns: 1fr 1fr; }
+  .eff-metrics-grid { grid-template-columns: 1fr; }
+  .eff-row-head { flex-direction: column; align-items: flex-start; gap: 4px; }
+}
 </style>
 </head>
 <body>
@@ -452,6 +1280,10 @@
       <a class="nav-link active" href="/" id="home-link" aria-current="page">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M7 15l4-5 3 3 5-7"/></svg>
         <span>资源分析</span>
+      </a>
+      <a class="nav-link" href="/efficiency" id="efficiency-link">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 13l4-4M4.5 17a8 8 0 1 1 15 0H4.5Z"/></svg>
+        <span>效率分析</span>
       </a>
       <a class="nav-link" href="/models" id="models-link">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h6"/></svg>
@@ -474,7 +1306,7 @@
 <main class="main">
   <section class="page-heading">
     <div class="page-heading-title">
-      <h1>资源分析</h1>
+    <h1 id="page-title">资源分析</h1>
       <div class="week-pill" id="week-pill" title="周一至周五工作日进度">
         <span>工作日进度</span>
         <span class="week-track" id="week-track" aria-hidden="true"></span>
@@ -534,7 +1366,7 @@
   </div>
 
   <div id="analytics-content" hidden>
-    <section class="stats" aria-label="核心指标">
+    <section class="stats" aria-label="核心指标" id="resource-stats">
       <div class="stat">
         <div class="stat-label">筛选范围 Token</div>
         <div class="stat-value" id="total-tokens">—</div>
@@ -572,6 +1404,200 @@
       <span id="warning-text"></span>
     </div>
 
+    <section id="efficiency" aria-label="效率分析" hidden>
+      <div class="banner info" id="eff-empty" role="status" hidden>当前范围没有会话，请调整日期或重置筛选。</div>
+      <div id="eff-results">
+        <section class="panel diagnosis-panel" id="diagnosis-panel" aria-label="AI 智能诊断">
+          <div class="panel-head">
+            <div class="diagnosis-head-lead">
+              <span class="diagnosis-mark" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/></svg>
+              </span>
+              <div class="diagnosis-title-stack">
+                <h2 class="panel-title">AI 智能诊断</h2>
+                <span class="badge" id="diagnosis-badge">默认关闭</span>
+                <span class="panel-meta" id="diagnosis-active-meta">仅手动单次调用 · 仅发聚合数字</span>
+              </div>
+            </div>
+            <div class="panel-tools">
+              <select class="select diagnosis-preset-select" id="diagnosis-preset-quick" aria-label="快速切换诊断视角预设"></select>
+              <button type="button" class="button sm diagnosis-config-btn" id="diagnosis-config-toggle" aria-expanded="false">
+                <span>配置与提示词</span>
+                <svg class="icon icon-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+              </button>
+              <button type="button" class="button sm danger" id="diagnosis-cancel" hidden>取消</button>
+              <button type="button" class="button primary diagnosis-run-btn" id="diagnosis-run" disabled>
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/></svg>
+                <span>诊断一次</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="diagnosis-body">
+            <div class="diagnosis-standby" id="diagnosis-standby">
+              <p class="diagnosis-intro" id="diagnosis-summary">默认关闭，本地规则建议仍然可用。不会自动调用模型。</p>
+              <span class="diagnosis-privacy-pill">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.4-7 10-4-1.6-7-5.5-7-10V6l7-3Z"/></svg>
+                <span>仅发聚合统计 · 不发原文/路径/密钥</span>
+              </span>
+            </div>
+
+            <details class="diagnosis-disclosure" id="diagnosis-settings">
+              <summary class="visually-hidden">配置 AI 诊断与系统提示词</summary>
+              <div class="diagnosis-config-box">
+                <div class="diagnosis-switch-row">
+                  <label class="diagnosis-enable" for="diagnosis-enabled">
+                    <input type="checkbox" role="switch" aria-checked="false" class="toggle-switch" id="diagnosis-enabled">
+                    <span>启用 AI 诊断</span>
+                  </label>
+                  <span class="diagnosis-switch-note">配置与自定义提示词保存在本地，绝不自动调用模型</span>
+                </div>
+                <div class="diagnosis-fields">
+                  <label class="diagnosis-field" for="diagnosis-provider">
+                    <span class="diagnosis-field-label">渠道</span>
+                    <select class="select" id="diagnosis-provider" aria-label="诊断渠道"></select>
+                  </label>
+                  <label class="diagnosis-field" for="diagnosis-model">
+                    <span class="diagnosis-field-label">模型</span>
+                    <input class="input mono" id="diagnosis-model" type="text" maxlength="160" list="diagnosis-model-list" placeholder="选择或填写模型 ID" aria-label="诊断模型" autocomplete="off">
+                    <datalist id="diagnosis-model-list"></datalist>
+                  </label>
+                </div>
+                <div class="diagnosis-suggestions" id="diagnosis-model-suggestions" hidden></div>
+
+                <div class="diagnosis-prompt-section">
+                  <div class="diagnosis-prompt-head">
+                    <div class="diagnosis-prompt-head-left">
+                      <span class="diagnosis-field-label">系统提示词（预设 + 可自定义）</span>
+                      <fieldset class="segmented" id="diagnosis-preset-group" aria-label="选择系统提示词预设"></fieldset>
+                    </div>
+                    <div class="diagnosis-prompt-head-right">
+                      <span class="diagnosis-prompt-count" id="diagnosis-prompt-count">0 / 2000</span>
+                      <button type="button" class="button subtle sm" id="diagnosis-prompt-reset">恢复预设默认</button>
+                    </div>
+                  </div>
+                  <textarea class="input diagnosis-prompt-input" id="diagnosis-prompt" rows="4" maxlength="2000" aria-label="AI 诊断系统提示词"></textarea>
+                  <p class="diagnosis-prompt-help" id="diagnosis-prompt-help">决定 AI 诊断的角色与分析规则；调用时会自动附加当前筛选的聚合统计和结构化联动协议。</p>
+                </div>
+
+                <div class="diagnosis-scope">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.4-7 10-4-1.6-7-5.5-7-10V6l7-3Z"/></svg>
+                  <span id="diagnosis-scope">当前不会发送任何数据。</span>
+                </div>
+                <div class="diagnosis-save-bar">
+                  <button type="button" class="button" id="diagnosis-save">保存设置</button>
+                  <span class="diagnosis-status" id="diagnosis-status" role="status" aria-live="polite"></span>
+                </div>
+              </div>
+            </details>
+
+            <div class="diagnosis-loading" id="diagnosis-loading" role="status" aria-live="polite" hidden>
+              <div class="diagnosis-loading-head">
+                <span class="status-dot pending" aria-hidden="true"></span>
+                <span id="diagnosis-loading-text">正在分析当前筛选范围的效率聚合统计…</span>
+              </div>
+              <div class="diagnosis-loading-bars" aria-hidden="true">
+                <div class="skeleton" style="width:58%;height:16px"></div>
+                <div class="skeleton" style="width:92%;height:12px"></div>
+                <div class="skeleton" style="width:76%;height:12px"></div>
+              </div>
+            </div>
+
+            <div class="diagnosis-result-card" id="diagnosis-result-card" hidden>
+              <div class="diagnosis-result-head">
+                <span id="diagnosis-result-meta"><strong>诊断结论</strong></span>
+                <div class="diagnosis-result-tools">
+                  <fieldset class="segmented" id="diagnosis-view-toggle" aria-label="切换诊断展示形式" hidden>
+                    <button type="button" data-diag-view="structured" class="active" aria-pressed="true">结构化视图</button>
+                    <button type="button" data-diag-view="text" aria-pressed="false">纯文本</button>
+                  </fieldset>
+                  <button type="button" class="button subtle sm" id="diagnosis-copy">复制结论</button>
+                  <button type="button" class="button subtle sm" id="diagnosis-clear">清空</button>
+                </div>
+              </div>
+              <div class="diagnosis-stale-bar" id="diagnosis-stale-bar" role="status" hidden>
+                <span id="diagnosis-stale-text"></span>
+                <div class="diagnosis-stale-actions">
+                  <button type="button" class="button sm" id="diagnosis-restore-scope">恢复报告筛选</button>
+                  <button type="button" class="button sm" id="diagnosis-rerun-current">按当前筛选重新诊断</button>
+                </div>
+              </div>
+              <div class="diagnosis-structured" id="diagnosis-structured" hidden></div>
+              <pre class="diagnosis-result" id="diagnosis-result" hidden></pre>
+            </div>
+          </div>
+        </section>
+
+        <section aria-label="会话估算费用">
+          <div class="stats" id="eff-costs"></div>
+          <div class="eff-notes"><span id="eff-sample"></span><span id="eff-period" role="status"></span></div>
+          <details class="eff-help disclosure"><summary>会话费用怎么算？</summary>
+            <p>同一客户端内按会话 ID 合并模型记录，只计日期和筛选范围内的部分。一个会话可能包含多个任务，客户端也可以运行多个 Agent。金额均为美元估算。</p>
+            <p>均值按有完整费用的会话计算。P90 取费用升序第 90% 位，名次向上取整。最高一成的会话数也向上取整，费用占比以这些样本的总费用为分母。上期用相同筛选。</p>
+          </details>
+        </section>
+
+        <div class="eff-grid">
+          <article class="panel">
+            <div class="panel-head"><h2 class="panel-title">缓存复用</h2><span class="panel-meta">按 Token 计，非请求命中率</span></div>
+            <div class="eff-body">
+              <div>
+                <div class="eff-share-head">
+                  <div class="stat-label">缓存读取占输入比例</div>
+                  <div class="stat-foot" id="eff-total-input"></div>
+                </div>
+                <div class="stat-value" id="eff-share"></div>
+                <div class="eff-track" aria-hidden="true">
+                  <div id="eff-fill"></div>
+                  <div id="eff-fill-write"></div>
+                </div>
+                <div class="eff-legend" id="eff-legend"></div>
+              </div>
+              <dl class="eff-metrics-grid" id="eff-cache"></dl>
+              <div class="eff-ratio-row">
+                <span>缓存读写比</span>
+                <strong id="eff-read-write">—</strong>
+              </div>
+              <div class="stat-foot" id="eff-coverage"></div>
+            </div>
+            <div class="eff-panel-footer">
+              <div class="panel-foot" id="eff-savings"></div>
+              <details class="eff-help disclosure" id="eff-manual"><summary>按单价试算缓存节省</summary>
+                <p id="eff-manual-scope">仅单一模型和计价渠道可用。价格只保留在本页，不会写配置或上传。</p>
+                <form id="eff-manual-form" class="eff-price-form">
+                  <label>普通输入 $/百万 <input class="input" id="eff-price-input" type="number" min="0" step="any" inputmode="decimal"></label>
+                  <label>缓存读取 $/百万 <input class="input" id="eff-price-read" type="number" min="0" step="any" inputmode="decimal"></label>
+                  <label>缓存写入 $/百万 <input class="input" id="eff-price-write" type="number" min="0" step="any" inputmode="decimal"></label>
+                  <button type="submit" class="button sm primary">试算</button>
+                </form>
+              </details>
+            </div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head"><h2 class="panel-title">值得关注的会话</h2><span id="eff-count" class="badge"></span><span class="panel-meta">点击标题查看明细</span></div>
+            <div class="eff-attention-list" id="eff-attention"></div>
+            <div class="eff-panel-footer">
+              <button type="button" class="button sm list-toggle" id="eff-more" hidden>显示更多会话</button>
+              <details class="eff-help disclosure"><summary>哪些会话会入选？</summary>
+                <p>每项至少需要 10 个可比会话。费用在筛选范围内比较。每消息平均输入和缓存读取占比只与同一客户端比较，且每个会话至少有 3 条消息、1,000 个输入 Token。</p>
+                <p>费用或平均输入达到 P90、超过中位数且至少为其两倍，或缓存读取占比不超过中位数的一半且低至少 20 个百分点。任务复杂度和上下文长度也会影响数值，建议结合详情判断。</p>
+              </details>
+            </div>
+          </article>
+        </div>
+
+        <section class="panel"><div class="panel-head"><h2 class="panel-title">模型效率</h2><span class="panel-meta">点击模型名筛选 · 按估算总费用排序</span></div>
+          <section class="table-wrap" aria-label="模型效率明细"><table><thead><tr>
+            <th>模型 / 客户端</th><th class="num">会话数</th><th class="num">消息数</th><th class="num">每会话均费</th><th class="num">每消息均费</th><th class="num">每千输出费用</th><th class="num">缓存读取占比</th>
+          </tr></thead><tbody id="eff-models"></tbody></table></section>
+          <button type="button" class="button sm list-toggle" id="eff-model-more" hidden>显示更多模型</button>
+          <div class="panel-foot">同名模型合并渠道。混合会话分别计入用过的模型，只归集对应记录的费用，行间会话数不可相加。缺价、输入口径不明或分母为零时，相应指标显示「—」。</div>
+        </section>
+      </div>
+    </section>
+
+    <div id="resource-panels">
     <section class="charts-grid">
       <article class="panel">
         <div class="panel-head">
@@ -616,7 +1642,7 @@
           </section>
           <div class="hour-readout" id="hour-readout" aria-live="polite">悬停或点选小时柱查看归集数据。</div>
         </div>
-        <details class="chart-data" id="hourly-details">
+        <details class="chart-data disclosure" id="hourly-details">
           <summary>查看小时数据表</summary>
           <div class="table-wrap" id="hourly-table"></div>
         </details>
@@ -629,9 +1655,14 @@
           <h2 class="panel-title">项目消耗</h2>
           <span class="panel-meta" id="project-count"></span>
         </div>
-        <div class="project-list" id="project-list"></div>
-        <button type="button" class="button sm list-toggle" id="project-more" hidden></button>
-        <div class="panel-foot">点击项目即可联动筛选，再次点击取消</div>
+        <div class="breakdown-body" id="project-body">
+          <div class="project-head" aria-hidden="true"><span>项目</span><span>费用占比</span><span>估算费用</span></div>
+          <div class="project-list" id="project-list"></div>
+        </div>
+        <div class="breakdown-footer">
+          <button type="button" class="button sm list-toggle" id="project-more" hidden></button>
+          <div class="panel-foot">点击项目即可联动筛选，再次点击取消</div>
+        </div>
       </article>
 
       <article class="panel">
@@ -639,7 +1670,7 @@
           <h2 class="panel-title">模型对比</h2>
           <span class="panel-meta" id="model-count"></span>
         </div>
-        <section class="table-wrap" aria-label="模型对比表">
+        <section class="table-wrap breakdown-body" id="model-body" aria-label="模型对比表">
           <table>
             <thead>
               <tr>
@@ -653,8 +1684,10 @@
             <tbody id="model-rows"></tbody>
           </table>
         </section>
-        <button type="button" class="button sm list-toggle" id="model-more" hidden></button>
-        <div class="panel-foot">点击模型名筛选 · 费用为本地估算</div>
+        <div class="breakdown-footer">
+          <button type="button" class="button sm list-toggle" id="model-more" hidden></button>
+          <div class="panel-foot">点击模型名筛选 · 费用为本地估算</div>
+        </div>
       </article>
     </section>
 
@@ -691,6 +1724,7 @@
       </section>
       <button type="button" class="button sm list-toggle" id="session-more" hidden>显示全部会话</button>
     </section>
+    </div>
 
     <footer class="footer">
       <span>本地离线分析 · 基于 Tokscale 本地记录</span>
@@ -760,10 +1794,13 @@ import {
   buildProjectRows,
   buildModelRows,
   analyticsSessionsToCsv,
+  previousRange,
 } from '/analytics-view.mjs';
+import { buildEfficiency, previousCosts, compareCost, manualCachePriceScope } from '/efficiency.mjs';
 import {
   initThemeToggle,
   bindDialogLightDismiss,
+  copyToClipboard,
   debounce,
 } from '/ui.js';
 
@@ -773,6 +1810,7 @@ const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
 $('#home-link').href = `/?t=${encodeURIComponent(TOKEN)}`;
 $('[data-brand-link]').href = `/?t=${encodeURIComponent(TOKEN)}`;
+$('#efficiency-link').href = `/efficiency?t=${encodeURIComponent(TOKEN)}`;
 $('#models-link').href = `/models?t=${encodeURIComponent(TOKEN)}`;
 $$('[data-config-link]').forEach(link => { link.href = `/config?t=${encodeURIComponent(TOKEN)}`; });
 initThemeToggle('#theme-toggle');
@@ -796,10 +1834,29 @@ const state = {
   showAllProjects: false,
   showAllModels: false,
   showAllSessions: false,
+  showAllAttention: false,
+  showAllEffModels: false,
   sessionId: null,
   chartCursor: null,
   requestId: 0,
   loadedSelection: null,
+  efficiency: location.pathname === '/efficiency',
+  manualPrices: null,
+  diagnosisOptions: null,
+  diagnosisPresets: [],
+  diagnosisSaved: { enabled: false, provider: '', model: '', preset: 'balanced', systemPrompt: '' },
+  diagnosisDraft: { enabled: false, provider: '', model: '', preset: 'balanced', systemPrompt: '' },
+  diagnosisTouched: false,
+  diagnosisOpen: false,
+  diagnosisError: '',
+  diagnosisProviderKey: '',
+  diagnosisPresetKey: '',
+  diagnosisModels: new Map(),
+  diagnosisResult: null,
+  diagnosisViewMode: 'structured',
+  diagnosisCheckedActions: new Set(),
+  diagnosisBusy: false,
+  diagnosisRequestId: '',
 };
 
 // 派生缓存：避免切指标、搜会话、上一周期到达时重复全量扫描与整页重建
@@ -812,12 +1869,37 @@ let derived = {
   sessionsIndexed: [],
   trendData: null,
   hoursResult: null,
+  efficiency: null,
 };
 let activeHourBar = null;
 let cachedSvgRect = null;
 let chartRenderState = null;
 let weekLastKey = '';
 let toastTimer;
+
+function diagnosisContextKey() {
+  const range = state.snapshot?.range || {};
+  return JSON.stringify({ range, filters: state.filters });
+}
+
+function diagnosisContextLabel() {
+  const range = state.snapshot?.range;
+  const parts = [];
+  if (range?.since && range?.until) parts.push(`${range.since.slice(5)} 至 ${range.until.slice(5)}`);
+  if (state.filters.client !== 'all') parts.push(`客户端 ${state.filters.client}`);
+  if (state.filters.workspace !== 'all') {
+    const ws = state.snapshot?.dimensions?.workspaces?.find(item => item.id === state.filters.workspace);
+    parts.push(`项目 ${ws?.label || state.filters.workspace}`);
+  }
+  if (state.filters.model !== 'all') parts.push(`模型 ${state.filters.model}`);
+  if (parts.length <= 1) parts.push('全部筛选');
+  return parts.join(' · ');
+}
+
+function invalidateDiagnosis() {
+  // 切换筛选或修改草稿时保留已生成的上次诊断结果，只作废尚未返回的过期在途请求
+  if (state.diagnosisBusy) state.diagnosisRequestId = '';
+}
 
 function node(tag, className, text) {
   const element = document.createElement(tag);
@@ -836,19 +1918,12 @@ function svgNode(tag, attrs = {}, text) {
 function dayKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
-function parseDay(value) { return new Date(`${value}T00:00:00`); }
 function addDays(date, amount) { const next = new Date(date); next.setDate(next.getDate() + amount); return next; }
 
 function currentRange() {
   if (state.custom) return state.custom;
   const until = new Date();
   const days = state.range === 'today' ? 1 : state.range === 'week' ? 7 : 30;
-  return { since: dayKey(addDays(until, 1 - days)), until: dayKey(until) };
-}
-
-function previousRange(range = currentRange()) {
-  const days = Math.round((parseDay(range.until) - parseDay(range.since)) / 86400000) + 1;
-  const until = addDays(parseDay(range.since), -1);
   return { since: dayKey(addDays(until, 1 - days)), until: dayKey(until) };
 }
 
@@ -903,11 +1978,137 @@ function showToast(message) {
   toastTimer = setTimeout(() => { toast.hidden = true; }, 2800);
 }
 
-async function api(path) {
-  const response = await fetch(path, { headers: { 'X-Auth-Token': TOKEN }, cache: 'no-store' });
+async function api(path, init = {}) {
+  const response = await fetch(path, { cache: 'no-store', ...init, headers: { 'X-Auth-Token': TOKEN, ...(init.headers || {}) } });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || `请求失败（${response.status}）`);
   return data;
+}
+
+const NON_CHAT_MODEL_RE = /(?:^|[-_/])(?:image|imagine|video|audio|tts|whisper|embedding|embeddings|moderation|rerank|dall-e)(?:$|[-_/.])/i;
+
+function diagnosisPresetById(id) {
+  return state.diagnosisPresets.find(item => item.id === id) || state.diagnosisPresets[0] || {
+    id: 'balanced', name: '综合效率诊断', summary: '', prompt: '',
+  };
+}
+
+function normalizeDiagnosisSettings(raw) {
+  const preset = diagnosisPresetById(raw?.preset);
+  return {
+    enabled: raw?.enabled === true,
+    provider: typeof raw?.provider === 'string' ? raw.provider : '',
+    model: typeof raw?.model === 'string' ? raw.model : '',
+    preset: preset.id,
+    systemPrompt: typeof raw?.systemPrompt === 'string' && raw.systemPrompt.trim() ? raw.systemPrompt : preset.prompt,
+  };
+}
+
+async function loadDiagnosisOptions() {
+  try {
+    state.diagnosisOptions = await api('/api/efficiency/diagnosis/options');
+    if (Array.isArray(state.diagnosisOptions.presets) && state.diagnosisOptions.presets.length) {
+      state.diagnosisPresets = state.diagnosisOptions.presets;
+    }
+    const saved = normalizeDiagnosisSettings(state.diagnosisOptions.settings);
+    state.diagnosisSaved = saved;
+    if (!state.diagnosisTouched) state.diagnosisDraft = { ...saved };
+    if (!state.diagnosisResult && state.diagnosisOptions.lastResult) {
+      state.diagnosisResult = state.diagnosisOptions.lastResult;
+      state.diagnosisCheckedActions = new Set(state.diagnosisOptions.lastResult.checkedActions || []);
+    }
+    state.diagnosisError = '';
+    if (state.snapshot) renderDiagnosis();
+  } catch (error) {
+    state.diagnosisOptions = { providers: [], presets: state.diagnosisPresets, settings: state.diagnosisSaved, error: error.message };
+    state.diagnosisError = error.message;
+    if (state.snapshot) renderDiagnosis();
+  }
+}
+
+async function loadDiagnosisModels(providerName, { refresh = false, autoFill = false } = {}) {
+  if (!providerName) return;
+  const cached = state.diagnosisModels.get(providerName);
+  if (!refresh && cached && (cached.status === 'loading' || cached.status === 'ok')) {
+    if (autoFill && cached.status === 'ok' && cached.models.length && !state.diagnosisDraft.model.trim() && state.diagnosisDraft.provider === providerName) {
+      state.diagnosisDraft.model = cached.models[0];
+      renderDiagnosis();
+    }
+    return;
+  }
+  state.diagnosisModels.set(providerName, { status: 'loading', models: cached?.models || [] });
+  renderDiagnosis();
+  try {
+    const data = await api(`/api/models?provider=${encodeURIComponent(providerName)}&refresh=${refresh ? '1' : '0'}`);
+    const providerRow = (data.providers || []).find(item => item.name === providerName) || data.providers?.[0];
+    if (providerRow?.status !== 'ok') {
+      state.diagnosisModels.set(providerName, {
+        status: 'error',
+        models: [],
+        error: providerRow?.error || '该渠道未返回实时模型目录，可直接手填模型 ID',
+      });
+    } else {
+      const recentModels = state.snapshot?.dimensions?.models || [];
+      const isRecent = id => recentModels.some(recent => recent === id || recent.endsWith(`/${id}`));
+      const isAux = id => /(?:^|[-_/])(?:auto-review|review)(?:$|[-_/])/i.test(id);
+      const chatModels = (providerRow.models || [])
+        .map(item => item?.id)
+        .filter(id => typeof id === 'string' && id.trim() && !NON_CHAT_MODEL_RE.test(id));
+      chatModels.sort((a, b) => (
+        Number(isRecent(b)) - Number(isRecent(a))
+        || Number(isAux(a)) - Number(isAux(b))
+        || a.localeCompare(b)
+      ));
+      state.diagnosisModels.set(providerName, { status: 'ok', models: chatModels });
+      if (autoFill && chatModels.length && !state.diagnosisDraft.model.trim() && state.diagnosisDraft.provider === providerName) {
+        state.diagnosisDraft.model = chatModels[0];
+      }
+    }
+  } catch (error) {
+    state.diagnosisModels.set(providerName, {
+      status: 'error',
+      models: [],
+      error: error.message || '模型目录读取失败，可直接手填模型 ID',
+    });
+  }
+  renderDiagnosis();
+}
+
+function diagnosisPayload() {
+  const { summary, efficiency } = getDerived();
+  return {
+    range: state.snapshot.range,
+    filters: {
+      client: state.filters.client === 'all' ? null : state.filters.client,
+      model: state.filters.model === 'all' ? null : state.filters.model,
+      hasProjectFilter: state.filters.workspace !== 'all',
+    },
+    sessions: summary.sessionCount,
+    costs: efficiency.costs,
+    cache: {
+      count: efficiency.cache.count,
+      read: efficiency.cache.read,
+      write: efficiency.cache.write,
+      share: efficiency.cache.share,
+      readWrite: efficiency.cache.readWrite,
+      perMessage: efficiency.cache.perMessage,
+      savingsAvailable: efficiency.cache.savings !== null,
+    },
+    attention: efficiency.attention.slice(0, 5).map((item, idx) => ({
+      index: idx + 1,
+      client: item.session.client,
+      cost: item.session.cost,
+      tokens: item.session.tokens,
+      reasons: item.reasons.map(reason => ({
+        metric: reason.metric, value: reason.value, baseline: reason.baseline,
+      })),
+    })),
+    models: efficiency.models.slice(0, 8).map(item => ({
+      model: item.id, sessions: item.sessionCount, messages: item.messages,
+      perSession: item.perSession, perMessage: item.perMessage,
+      costPer1KOutput: item.costPer1KOutput, cacheShare: item.share,
+    })),
+  };
 }
 
 // 仅在工作日进度百分比或日期变化时更新（初始化一次建好 5 格，不每秒重建 DOM）
@@ -965,6 +2166,7 @@ function getDerived() {
       hourlyBuckets: state.snapshot.hourlyBuckets,
       filters: state.filters,
     }),
+    efficiency: buildEfficiency(entries, sessionsBase, state.snapshot, { manualPrices: state.manualPrices }),
   };
   return derived;
 }
@@ -1045,6 +2247,702 @@ function renderComparisonOnly() {
   const prevSummary = state.previous ? summarizeAnalyticsEntries(filterAnalyticsEntries(state.previous, state.filters)) : null;
   setDeltaText($('#compare-token'), summary.tokens, prevSummary?.tokens);
   setDeltaText($('#compare-cost'), summary.cost, prevSummary?.cost);
+}
+
+function textMoney(value) { return value === null || value === undefined ? '—' : money(value); }
+function percent(value) { return value === null || value === undefined ? '—' : `${(value * 100).toFixed(1)}%`; }
+function isDiagnosisDirty() {
+  const saved = state.diagnosisSaved;
+  const draft = state.diagnosisDraft;
+  return (
+    draft.enabled !== saved.enabled
+    || draft.provider !== saved.provider
+    || draft.model.trim() !== saved.model.trim()
+    || draft.preset !== saved.preset
+    || draft.systemPrompt.trim() !== saved.systemPrompt.trim()
+  );
+}
+
+function isCustomDiagnosisPrompt(settings) {
+  const preset = diagnosisPresetById(settings?.preset);
+  return Boolean(preset.prompt && (settings?.systemPrompt || '').trim() !== preset.prompt.trim());
+}
+
+function makeInlineIcon(pathD) {
+  const svg = svgNode('svg', { class: 'icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' });
+  svg.append(svgNode('path', { d: pathD }));
+  return svg;
+}
+
+function resolveSnapshotModelId(modelRef) {
+  const allModels = state.snapshot?.dimensions?.models || [];
+  if (allModels.includes(modelRef)) return modelRef;
+  return allModels.find(id => id.endsWith(`/${modelRef}`)) || null;
+}
+
+function buildDiagnosisAnchors({ sessionRefs = [], modelRefs = [], attentionSnapshot = [], attentionRefs = [] }) {
+  const wrap = node('div', 'diagnosis-anchors');
+  for (const idx of sessionRefs) {
+    const liveSession = attentionSnapshot[idx - 1]?.session || null;
+    const savedRef = attentionRefs[idx - 1] || null;
+    const target = liveSession || savedRef;
+    if (!target?.id) continue;
+    const displayTitle = target.title || `会话 #${idx}`;
+    const shortTitle = displayTitle.length > 22 ? `${displayTitle.slice(0, 22)}…` : displayTitle;
+    const btn = node('button', 'diagnosis-anchor');
+    btn.type = 'button';
+    btn.title = `查看会话明细：${displayTitle}（${textMoney(target.cost)}）`;
+    btn.append(
+      makeInlineIcon('M15 3h6v6M10 14L21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5'),
+      document.createTextNode(`会话 #${idx} · ${shortTitle} · ${textMoney(target.cost)}`),
+    );
+    btn.addEventListener('click', () => openSession(target.id, liveSession));
+    wrap.append(btn);
+  }
+  for (const modelRef of modelRefs) {
+    const matchedId = resolveSnapshotModelId(modelRef);
+    if (!matchedId) continue;
+    const active = state.filters.model === matchedId;
+    const btn = node('button', 'diagnosis-anchor');
+    btn.type = 'button';
+    btn.title = active ? `取消按模型 ${matchedId} 筛选` : `按模型 ${matchedId} 联动筛选`;
+    btn.append(
+      makeInlineIcon('M4 6h16M7 12h10M10 18h4'),
+      document.createTextNode(active ? `已筛选 ${modelRef}` : `筛选 ${modelRef}`),
+    );
+    btn.addEventListener('click', () => {
+      state.filters.model = active ? 'all' : matchedId;
+      state.manualPrices = null;
+      state.showAllSessions = false;
+      state.showAllAttention = false;
+      invalidateDiagnosis();
+      derived.snapshot = null;
+      render();
+      showToast(active ? '已取消模型筛选' : `已按模型「${matchedId}」筛选（上次诊断报告已为你保留）`);
+    });
+    wrap.append(btn);
+  }
+  return wrap.childElementCount > 0 ? wrap : null;
+}
+
+const syncDiagnosisCheckedActions = debounce(() => {
+  if (!state.diagnosisResult) return;
+  const checkedActions = [...state.diagnosisCheckedActions].sort((a, b) => a - b);
+  state.diagnosisResult.checkedActions = checkedActions;
+  void api('/api/efficiency/diagnosis/state', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ checkedActions }),
+  }).catch(() => {});
+}, 180);
+
+function renderStructuredDiagnosis(result) {
+  const container = $('#diagnosis-structured');
+  container.replaceChildren();
+  const s = result.structured;
+  if (!s) return;
+
+  const severityMap = {
+    high: ['高优先处理', 'badge err'],
+    medium: ['建议优化', 'badge warn'],
+    low: ['整体健康', 'badge good'],
+    insufficient: ['证据不足', 'badge'],
+  };
+  const [sevLabel, sevCls] = severityMap[s.severity] || severityMap.medium;
+
+  const verdict = node('div', 'diagnosis-verdict');
+  const verdictTop = node('div', 'diagnosis-verdict-top');
+  verdictTop.append(node('span', sevCls, sevLabel), node('h3', '', s.headline));
+  verdict.append(verdictTop);
+  if (s.summary) verdict.append(node('p', '', s.summary));
+  container.append(verdict);
+
+  const columns = node('div', 'diagnosis-columns');
+
+  // 左栏：关键依据 + 双向联动锚点
+  const findingsCard = node('section', 'diagnosis-col-card');
+  const findingsHead = node('div', 'diagnosis-col-head');
+  findingsHead.append(node('h4', '', '关键依据'), node('span', 'badge', `${s.findings.length} 项`));
+  findingsCard.append(findingsHead);
+  if (s.findings.length) {
+    const list = node('ul', 'diagnosis-list');
+    for (const item of s.findings) {
+      const li = node('li', 'diagnosis-finding-item');
+      if (item.title) li.append(node('div', 'diagnosis-item-title', item.title));
+      if (item.detail) li.append(node('div', 'diagnosis-item-detail', item.detail));
+      const anchors = buildDiagnosisAnchors({
+        sessionRefs: item.sessionRefs,
+        modelRefs: item.modelRefs,
+        attentionSnapshot: result.attentionSnapshot || [],
+        attentionRefs: result.attentionRefs || [],
+      });
+      if (anchors) li.append(anchors);
+      list.append(li);
+    }
+    findingsCard.append(list);
+  } else {
+    findingsCard.append(node('div', 'empty-state', '当前统计未返回单独拆分的关键依据。'));
+  }
+
+  // 右栏：可勾选行动清单 + 验证口径与本次基线
+  const rightStack = node('div', 'diagnosis-col-stack');
+
+  const actionsCard = node('section', 'diagnosis-col-card');
+  const actionsHead = node('div', 'diagnosis-col-head');
+  const progressBadge = node('span', 'badge');
+  const updateProgress = () => {
+    const total = s.actions.length;
+    const done = [...state.diagnosisCheckedActions].filter(i => i >= 0 && i < total).length;
+    progressBadge.textContent = total ? `已完成 ${done} / ${total}` : '0 项';
+    progressBadge.className = total && done === total ? 'badge good' : 'badge';
+  };
+  updateProgress();
+  actionsHead.append(node('h4', '', '下一步行动'), progressBadge);
+  actionsCard.append(actionsHead);
+
+  if (s.actions.length) {
+    const list = node('ul', 'diagnosis-list');
+    const prioMap = { high: ['高优', 'badge warn'], medium: ['中', 'badge'], low: ['低', 'badge'] };
+    s.actions.forEach((item, index) => {
+      const checked = state.diagnosisCheckedActions.has(index);
+      const li = node('li', `diagnosis-action-item${checked ? ' is-done' : ''}`);
+      const checkId = `diag-action-${index}`;
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.className = 'check-box';
+      checkbox.id = checkId;
+      checkbox.checked = checked;
+      checkbox.setAttribute('aria-label', `标记完成：${item.title || `行动 ${index + 1}`}`);
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked) state.diagnosisCheckedActions.add(index);
+        else state.diagnosisCheckedActions.delete(index);
+        li.classList.toggle('is-done', checkbox.checked);
+        updateProgress();
+        syncDiagnosisCheckedActions();
+      });
+
+      const main = node('div', 'diagnosis-action-main');
+      const titleRow = node('div', 'diagnosis-action-title-row');
+      const label = node('label', 'diagnosis-item-title diagnosis-action-label', item.title || `行动项 ${index + 1}`);
+      label.setAttribute('for', checkId);
+      const [pLabel, pCls] = prioMap[item.priority] || prioMap.medium;
+      titleRow.append(label, node('span', pCls, pLabel));
+      main.append(titleRow);
+      if (item.detail) main.append(node('div', 'diagnosis-item-detail', item.detail));
+      const anchors = buildDiagnosisAnchors({
+        sessionRefs: item.sessionRefs,
+        modelRefs: item.modelRefs,
+        attentionSnapshot: result.attentionSnapshot || [],
+        attentionRefs: result.attentionRefs || [],
+      });
+      if (anchors) main.append(anchors);
+      li.append(checkbox, main);
+      list.append(li);
+    });
+    actionsCard.append(list);
+  } else {
+    actionsCard.append(node('div', 'empty-state', '当前无需额外调整动作。'));
+  }
+
+  const verifyCard = node('section', 'diagnosis-col-card');
+  const verifyHead = node('div', 'diagnosis-col-head');
+  const base = result.baseline || {};
+  verifyHead.append(
+    node('h4', '', '验证口径与本次基线'),
+    node('span', 'panel-meta', base.rangeLabel || '当前快照'),
+  );
+  verifyCard.append(verifyHead);
+  const verifyBody = node('div', 'diagnosis-verify-body');
+  if (s.verification.target) {
+    verifyBody.append(node('p', 'diagnosis-verify-target', s.verification.target));
+  }
+  if (s.verification.metrics.length) {
+    const chips = node('div', 'diagnosis-metric-chips');
+    for (const metric of s.verification.metrics) chips.append(node('span', 'badge accent', metric));
+    verifyBody.append(chips);
+  }
+  const baseGrid = node('div', 'diagnosis-baseline-grid');
+  for (const [label, value] of [
+    ['会话数', base.sessions ?? '—'],
+    ['P90 费用', base.p90 ?? '—'],
+    ['头部一成', base.topShare ?? '—'],
+    ['缓存占比', base.cacheShare ?? '—'],
+  ]) {
+    const cell = node('div', 'diagnosis-baseline-cell');
+    cell.append(node('span', '', label), node('strong', '', String(value)));
+    baseGrid.append(cell);
+  }
+  verifyBody.append(baseGrid);
+  if (s.verification.caveat) {
+    verifyBody.append(node('p', 'diagnosis-verify-caveat', `边界说明：${s.verification.caveat}`));
+  }
+  verifyCard.append(verifyBody);
+
+  rightStack.append(actionsCard, verifyCard);
+  columns.append(findingsCard, rightStack);
+  container.append(columns);
+}
+
+function renderDiagnosisPresets() {
+  const presets = state.diagnosisPresets;
+  const quickSelect = $('#diagnosis-preset-quick');
+  const segGroup = $('#diagnosis-preset-group');
+  const draft = state.diagnosisDraft;
+  const custom = isCustomDiagnosisPrompt(draft);
+  const key = `${JSON.stringify(presets.map(p => [p.id, p.name]))}|${custom ? 'custom' : 'preset'}`;
+
+  if (state.diagnosisPresetKey !== key) {
+    state.diagnosisPresetKey = key;
+    quickSelect.replaceChildren();
+    segGroup.replaceChildren();
+    for (const preset of presets) {
+      const suffix = custom && preset.id === draft.preset ? '（自定义）' : '';
+      quickSelect.append(new Option(`${preset.name}${suffix}`, preset.id));
+
+      const btn = node('button', preset.id === draft.preset ? 'active' : '', preset.name.replace(/诊断|优先|优化$/g, '') || preset.name);
+      btn.type = 'button';
+      btn.dataset.diagPreset = preset.id;
+      btn.title = preset.summary || preset.name;
+      btn.setAttribute('aria-pressed', String(preset.id === draft.preset));
+      btn.addEventListener('click', () => {
+        const picked = diagnosisPresetById(preset.id);
+        state.diagnosisTouched = true;
+        state.diagnosisDraft.preset = picked.id;
+        state.diagnosisDraft.systemPrompt = picked.prompt;
+        state.diagnosisError = '';
+        renderDiagnosis();
+      });
+      segGroup.append(btn);
+    }
+  } else {
+    for (const btn of $$('[data-diag-preset]', segGroup)) {
+      const active = btn.dataset.diagPreset === draft.preset;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
+  }
+  if (presets.some(p => p.id === draft.preset) && quickSelect.value !== draft.preset) {
+    quickSelect.value = draft.preset;
+  }
+  quickSelect.hidden = presets.length === 0;
+  quickSelect.disabled = state.diagnosisBusy;
+}
+
+function renderDiagnosisSuggestions(providerItem) {
+  const container = $('#diagnosis-model-suggestions');
+  const datalist = $('#diagnosis-model-list');
+  container.replaceChildren();
+  datalist.replaceChildren();
+  if (!providerItem?.ready || !providerItem?.supported) {
+    container.hidden = true;
+    return;
+  }
+  const entry = state.diagnosisModels.get(providerItem.name);
+  if (!entry) {
+    container.hidden = true;
+    return;
+  }
+  container.hidden = false;
+  if (entry.status === 'loading') {
+    container.append(node('span', '', `正在拉取 ${providerItem.label} 的可用模型…`));
+    return;
+  }
+  if (entry.status === 'error' || !entry.models.length) {
+    container.append(node('span', '', entry.error || '该渠道返回空模型列表，可直接手填模型 ID'));
+    const retry = node('button', 'button subtle sm', '重试拉取');
+    retry.type = 'button';
+    retry.addEventListener('click', () => { void loadDiagnosisModels(providerItem.name, { refresh: true, autoFill: true }); });
+    container.append(retry);
+    return;
+  }
+  for (const id of entry.models) {
+    const option = document.createElement('option');
+    option.value = id;
+    datalist.append(option);
+  }
+  const currentModel = state.diagnosisDraft.model.trim();
+  container.append(node('span', '', `可用模型（${entry.models.length}）：`));
+  for (const id of entry.models.slice(0, 5)) {
+    const chip = node('button', `diagnosis-model-chip${currentModel === id ? ' active' : ''}`, id);
+    chip.type = 'button';
+    chip.setAttribute('aria-pressed', String(currentModel === id));
+    chip.addEventListener('click', () => {
+      state.diagnosisTouched = true;
+      state.diagnosisDraft.model = id;
+      state.diagnosisError = '';
+      invalidateDiagnosis();
+      renderDiagnosis();
+    });
+    container.append(chip);
+  }
+  const refreshBtn = node('button', 'button subtle sm', '刷新列表');
+  refreshBtn.type = 'button';
+  refreshBtn.addEventListener('click', () => { void loadDiagnosisModels(providerItem.name, { refresh: true }); });
+  container.append(refreshBtn);
+}
+
+function renderDiagnosis() {
+  const panel = $('#diagnosis-panel');
+  if (!panel) return;
+  const rawOptions = state.diagnosisOptions?.providers || [];
+  // 可用对话渠道排前面，不可用或仅查额度的排后面，减少筛选干扰
+  const options = [...rawOptions].sort((a, b) => Number(b.ready && b.supported) - Number(a.ready && a.supported));
+  const saved = state.diagnosisSaved;
+  const draft = state.diagnosisDraft;
+  const providerSelect = $('#diagnosis-provider');
+  const modelInput = $('#diagnosis-model');
+  const promptInput = $('#diagnosis-prompt');
+  const enabledInput = $('#diagnosis-enabled');
+  const runButton = $('#diagnosis-run');
+  const saveButton = $('#diagnosis-save');
+  const configToggle = $('#diagnosis-config-toggle');
+  const details = $('#diagnosis-settings');
+  const badge = $('#diagnosis-badge');
+  const activeMeta = $('#diagnosis-active-meta');
+  const statusEl = $('#diagnosis-status');
+
+  const readyCount = options.filter(item => item.ready && item.supported).length;
+  const providerKey = JSON.stringify(options.map(item => [item.name, item.label, item.ready, item.supported, item.reason]));
+  if (state.diagnosisProviderKey !== providerKey) {
+    state.diagnosisProviderKey = providerKey;
+    const placeholder = readyCount > 0
+      ? `请选择可用渠道（共 ${readyCount} 个可用）`
+      : (options.length ? '当前无可用于对话诊断的渠道' : '没有已启用渠道');
+    providerSelect.replaceChildren(new Option(placeholder, ''));
+    for (const item of options) {
+      const usable = Boolean(item.ready && item.supported);
+      const suffix = usable ? '' : ` · ${item.reason || '配置不完整'}`;
+      const opt = new Option(`${item.label}${suffix}`, item.name);
+      if (!usable) opt.disabled = true;
+      providerSelect.append(opt);
+    }
+  }
+
+  renderDiagnosisPresets();
+
+  const validDraftProvider = options.some(item => item.name === draft.provider && item.ready && item.supported) ? draft.provider : '';
+  if (providerSelect.value !== validDraftProvider) providerSelect.value = validDraftProvider;
+  if (document.activeElement !== modelInput && modelInput.value !== (draft.model || '')) {
+    modelInput.value = draft.model || '';
+  }
+  if (document.activeElement !== promptInput && promptInput.value !== (draft.systemPrompt || '')) {
+    promptInput.value = draft.systemPrompt || '';
+  }
+  const currentPreset = diagnosisPresetById(draft.preset);
+  $('#diagnosis-prompt-count').textContent = `${(draft.systemPrompt || '').length} / 2000`;
+  $('#diagnosis-prompt-reset').disabled = state.diagnosisBusy || !isCustomDiagnosisPrompt(draft);
+  $('#diagnosis-prompt-help').textContent = `${currentPreset.summary ? `当前预设「${currentPreset.name}」：${currentPreset.summary}。` : ''}调用时会自动附带当前筛选的聚合统计，不发送原文、标题或密钥。`;
+
+  enabledInput.checked = draft.enabled === true;
+  enabledInput.setAttribute('aria-checked', String(enabledInput.checked));
+
+  const shouldOpen = state.diagnosisOpen;
+  if (details.open !== shouldOpen) details.open = shouldOpen;
+  configToggle.setAttribute('aria-expanded', String(shouldOpen));
+
+  const draftProvider = options.find(item => item.name === validDraftProvider);
+  const savedProvider = options.find(item => item.name === saved.provider);
+  const dirty = isDiagnosisDirty();
+  const savedValid = Boolean(saved.enabled && savedProvider?.ready && savedProvider?.supported && saved.model.trim());
+  const canRun = Boolean(savedValid && !dirty && !state.diagnosisBusy && state.snapshot);
+  const result = state.diagnosisResult;
+  const hasResult = Boolean(result?.text);
+  const isStaleScope = Boolean(hasResult && result.contextKey && state.snapshot && result.contextKey !== diagnosisContextKey());
+
+  panel.classList.toggle('is-active', savedValid || hasResult || state.diagnosisBusy);
+  renderDiagnosisSuggestions(draftProvider);
+
+  runButton.disabled = !canRun;
+  const runLabel = runButton.querySelector('span');
+  if (runLabel) runLabel.textContent = state.diagnosisBusy ? '诊断中…' : (hasResult ? '重新诊断' : '诊断一次');
+  saveButton.disabled = state.diagnosisBusy;
+  saveButton.classList.toggle('needs-save', dirty && !state.diagnosisBusy);
+  $('#diagnosis-cancel').hidden = !state.diagnosisBusy;
+
+  if (state.diagnosisBusy) {
+    badge.className = 'badge accent';
+    badge.textContent = '诊断中…';
+  } else if (dirty) {
+    badge.className = 'badge warn';
+    badge.textContent = '有未保存修改';
+  } else if (savedValid) {
+    badge.className = 'badge good';
+    badge.textContent = '已就绪';
+  } else {
+    badge.className = 'badge';
+    badge.textContent = '默认关闭';
+  }
+
+  if (savedValid) {
+    const savedPreset = diagnosisPresetById(saved.preset);
+    activeMeta.textContent = `${savedProvider.label} · ${saved.model}${isCustomDiagnosisPrompt(saved) ? ' · 自定义提示词' : ` · ${savedPreset.name}`}`;
+  } else {
+    activeMeta.textContent = readyCount > 0 ? `已检测到 ${readyCount} 个可用渠道 · 手动单次调用` : '仅手动单次调用 · 仅发聚合数字';
+  }
+
+  statusEl.className = 'diagnosis-status';
+  if (state.diagnosisBusy) {
+    statusEl.textContent = `正在向 ${savedProvider?.label || saved.provider} / ${saved.model} 请求诊断…`;
+  } else if (state.diagnosisError) {
+    statusEl.classList.add('err');
+    statusEl.textContent = state.diagnosisError;
+  } else if (dirty) {
+    statusEl.classList.add('warn');
+    if (draft.enabled && (!draftProvider || !draft.model.trim())) {
+      statusEl.textContent = !draftProvider ? '请选择一个可用渠道并填写模型，再点击「保存设置」' : '请选择或填写模型 ID，再点击「保存设置」';
+    } else if (!draft.enabled && draftProvider && draft.model.trim()) {
+      statusEl.textContent = '已选渠道与模型；请先打开上方「启用 AI 诊断」开关，再点击「保存设置」';
+    } else {
+      statusEl.textContent = '设置或提示词已修改，点击「保存设置」生效（不会触发模型调用）';
+    }
+  } else if (savedValid) {
+    statusEl.classList.add('ok');
+    statusEl.textContent = '配置已保存在本机，点击右上角「诊断一次」发起单次调用';
+  } else {
+    statusEl.textContent = readyCount > 0
+      ? `检测到 ${readyCount} 个可用渠道；启用并保存后即可一键诊断`
+      : '请先在「资源配置」启用具备对话能力的渠道';
+  }
+
+  if (savedValid && !dirty) {
+    $('#diagnosis-scope').textContent = `点击「诊断一次」仅发送当前筛选的聚合统计到 ${savedProvider.label} / ${saved.model}。不发送会话原文、标题、项目路径、会话 ID 或凭据。`;
+    $('#diagnosis-summary').textContent = hasResult
+      ? ''
+      : `已就绪：点击右上角「诊断一次」基于当前筛选生成可交互诊断报告，或随时切换诊断视角与自定义提示词。`;
+  } else if (draft.enabled && draftProvider && draft.model.trim()) {
+    $('#diagnosis-scope').textContent = `保存后将使用 ${draftProvider.label} / ${draft.model.trim()}，仅发送聚合统计数字，不发送原文、标题、路径、会话 ID 或凭据。`;
+    $('#diagnosis-summary').textContent = '配置有未保存修改，请在下方点击「保存设置」后使用（保存不触发调用）。';
+  } else {
+    $('#diagnosis-scope').textContent = '当前不会发送任何数据。仅在开启、选定渠道与模型并点击「保存设置」后，手动点击「诊断一次」才会发送聚合统计。';
+    $('#diagnosis-summary').textContent = state.diagnosisError
+      ? `上次诊断未完成：${state.diagnosisError}`
+      : (readyCount > 0
+        ? `默认关闭（检测到 ${readyCount} 个本机可用渠道）。点击右上角「配置与提示词」启用后，可按预设或自定义规则一键诊断当前效率数据。`
+        : '默认关闭，本地规则建议仍然可用。不会自动调用模型。');
+  }
+
+  // 待命引导条在已有结果或正在诊断时自动隐藏，让结论成为主角
+  $('#diagnosis-standby').hidden = hasResult || state.diagnosisBusy;
+
+  const loadingBox = $('#diagnosis-loading');
+  loadingBox.hidden = !state.diagnosisBusy;
+  if (state.diagnosisBusy) {
+    const activePreset = diagnosisPresetById(saved.preset);
+    $('#diagnosis-loading-text').textContent = `正在通过 ${savedProvider?.label || saved.provider} / ${saved.model} 执行「${activePreset.name}」…`;
+  }
+
+  const resultCard = $('#diagnosis-result-card');
+  const staleBar = $('#diagnosis-stale-bar');
+  const structuredNode = $('#diagnosis-structured');
+  const resultNode = $('#diagnosis-result');
+  const viewToggle = $('#diagnosis-view-toggle');
+
+  if (hasResult) {
+    resultCard.hidden = false;
+    const providerLabel = options.find(item => item.name === result.provider)?.label || result.provider;
+    const presetLabel = diagnosisPresetById(result.preset).name;
+    const timeLabel = Number.isFinite(result.generatedAt) ? ` · ${sessionTime(result.generatedAt)}` : '';
+    const meta = $('#diagnosis-result-meta');
+    meta.replaceChildren(
+      node('strong', '', '诊断报告'),
+      document.createTextNode(` · ${providerLabel} / ${result.model} · ${presetLabel}${timeLabel}`),
+    );
+    staleBar.hidden = !isStaleScope;
+    if (isStaleScope) {
+      const originLabel = result.contextLabel || result.baseline?.rangeLabel || '先前筛选条件';
+      $('#diagnosis-stale-text').textContent = `此报告基于「${originLabel}」生成，与当前页面筛选不同（已为你保留）`;
+      $('#diagnosis-restore-scope').hidden = !result.filters && !result.range;
+      $('#diagnosis-rerun-current').hidden = !canRun;
+    }
+    const hasStructured = result.format === 'structured' && Boolean(result.structured);
+    viewToggle.hidden = !hasStructured;
+    const showStructured = hasStructured && state.diagnosisViewMode !== 'text';
+    for (const btn of $$('[data-diag-view]', viewToggle)) {
+      const active = (btn.dataset.diagView === 'structured') === showStructured;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
+    structuredNode.hidden = !showStructured;
+    resultNode.hidden = showStructured;
+    if (showStructured) {
+      renderStructuredDiagnosis(result);
+    } else {
+      resultNode.textContent = result.text;
+    }
+  } else {
+    resultCard.hidden = true;
+    staleBar.hidden = true;
+    structuredNode.hidden = true;
+    structuredNode.replaceChildren();
+    resultNode.hidden = true;
+    resultNode.textContent = '';
+  }
+}
+
+function renderEfficiency() {
+  const enabled = state.efficiency;
+  $('#efficiency').hidden = !enabled;
+  $('#resource-panels').hidden = enabled;
+  $('#resource-stats').hidden = enabled;
+  $('#efficiency-link').classList.toggle('active', enabled);
+  $('#home-link').classList.toggle('active', !enabled);
+  $('#efficiency-link').setAttribute('aria-current', enabled ? 'page' : 'false');
+  $('#home-link').setAttribute('aria-current', enabled ? 'false' : 'page');
+  $('#page-title').textContent = enabled ? '效率分析' : '资源分析';
+  renderDiagnosis();
+  if (!enabled || !state.snapshot) return;
+
+  const { efficiency: data, sessionsBase } = getDerived();
+  $('#eff-empty').hidden = sessionsBase.length > 0;
+  const cards = [
+    ['均值', textMoney(data.costs.mean), `有费用样本 ${data.costs.count} / 会话 ${sessionsBase.length}`],
+    ['中位数', textMoney(data.costs.median), '费用升序中间值'],
+    ['P90', textMoney(data.costs.p90), '第 90 百分位'],
+    ['最高一成费用占比', percent(data.costs.topShare), `取 ${data.costs.topCount} 个会话`],
+  ];
+  $('#eff-costs').replaceChildren(...cards.map(([label, value, foot]) => {
+    const card = node('div', 'stat');
+    card.append(node('div', 'stat-label', label), node('div', 'stat-value', value), node('div', 'stat-foot', foot));
+    return card;
+  }));
+  $('#eff-sample').textContent = `筛选后 ${sessionsBase.length} 个会话 · ${data.costs.count} 个费用完整样本`;
+  const previous = state.previous ? previousCosts(state.previous, state.filters) : null;
+  $('#eff-period').textContent = previous
+    ? [`均值 ${compareCost(data.costs, previous, 'mean')}`, `中位数 ${compareCost(data.costs, previous, 'median')}`, `P90 ${compareCost(data.costs, previous, 'p90')}`, `最高一成 ${compareCost(data.costs, previous, 'topShare')}`].join(' · ')
+    : '上一等长周期计算中';
+
+  const cache = data.cache;
+  const plainInput = Math.max(0, cache.total - cache.read - cache.write);
+  const readPct = cache.total > 0 ? (cache.read / cache.total) * 100 : 0;
+  const writePct = cache.total > 0 ? (cache.write / cache.total) * 100 : 0;
+  const inputPct = cache.total > 0 ? Math.max(0, 100 - readPct - writePct) : 0;
+
+  $('#eff-share').textContent = percent(cache.share);
+  $('#eff-total-input').textContent = cache.total > 0 ? `总输入 ${compact(cache.total)}` : '暂无输入数据';
+  $('#eff-fill').style.width = `${Math.min(100, Math.max(0, readPct)).toFixed(2)}%`;
+  $('#eff-fill-write').style.width = `${Math.min(100 - Math.min(100, Math.max(0, readPct)), Math.max(0, writePct)).toFixed(2)}%`;
+
+  const legend = $('#eff-legend');
+  legend.replaceChildren();
+  for (const [dotCls, label, pctVal] of [
+    ['read', '缓存读取', readPct],
+    ['write', '缓存写入', writePct],
+    ['plain', '普通输入', inputPct],
+  ]) {
+    const item = node('span', 'eff-legend-item');
+    item.append(node('span', `eff-legend-dot ${dotCls}`), document.createTextNode(`${label} ${cache.total > 0 ? `${pctVal.toFixed(1)}%` : '—'}`));
+    legend.append(item);
+  }
+
+  const cacheCells = [
+    ['缓存读取', compact(cache.read)],
+    ['缓存写入', compact(cache.write)],
+    ['普通输入', compact(plainInput)],
+    ['每消息平均输入', cache.perMessage === null ? '—' : compact(cache.perMessage)],
+  ];
+  $('#eff-cache').replaceChildren(...cacheCells.map(([label, value]) => {
+    const cell = node('div', 'eff-metric-cell');
+    cell.append(node('dt', '', label), node('dd', '', value));
+    return cell;
+  }));
+  $('#eff-read-write').textContent = cache.readWrite === null ? '—' : `${cache.readWrite.toFixed(2)} : 1`;
+  $('#eff-coverage').textContent = cache.reason
+    ? '节省估算状态：待补充适用单价或输入口径'
+    : `已核实 ${cache.count} 条模型记录 · 仅 Claude / Codex 分开记录输入与缓存`;
+  $('#eff-savings').textContent = cache.savings === null
+    ? `缓存节省无法可靠估算：${cache.reason || '单价资料不完整'}`
+    : cache.savings < 0
+      ? `按单价试算为额外支出 ${money(Math.abs(cache.savings))}，不是实扣`
+      : `相对全部按普通输入计价的估算节省 ${money(cache.savings)}，不是实扣`;
+
+  const priceScope = manualCachePriceScope(getDerived().entries);
+  const priceFields = ['#eff-price-input', '#eff-price-read', '#eff-price-write'].map((selector) => $(selector));
+  const eligible = priceScope.eligible && cache.count === getDerived().entries.length;
+  for (const field of priceFields) field.disabled = !eligible;
+  $('#eff-manual-scope').textContent = eligible
+    ? `当前仅含模型 ${priceScope.model} / 渠道 ${priceScope.provider}。三项价格按 $/百万 Token 输入，结果仅保留在本页。`
+    : '需要筛选到单一模型和计价渠道，且当前客户端的输入、缓存读写字段齐备。混合样本不允许试算。';
+  if (cache.manual) $('#eff-manual').open = true;
+
+  const ATTENTION_LIMIT = 5;
+  const attention = $('#eff-attention');
+  attention.replaceChildren();
+  attention.classList.toggle('is-expanded', state.showAllAttention && data.attention.length > ATTENTION_LIMIT);
+  $('#eff-count').textContent = `${data.attention.length} 条`;
+  const visibleAttention = state.showAllAttention ? data.attention : data.attention.slice(0, ATTENTION_LIMIT);
+  for (const item of visibleAttention) {
+    const row = node('div', 'eff-row');
+    const head = node('div', 'eff-row-head');
+    const titleWrap = node('div', 'eff-row-title');
+    const title = node('button', 'session-title-btn', item.session.title);
+    title.type = 'button';
+    title.title = item.session.title;
+    title.addEventListener('click', () => openSession(item.session.id));
+    titleWrap.append(title, node('span', 'eff-client-tag', item.session.client));
+
+    const stats = node('div', 'eff-row-stats');
+    stats.append(
+      node('span', 'eff-row-cost', textMoney(item.session.cost)),
+      node('span', 'eff-row-tokens', `${compact(item.session.tokens)} Token`),
+    );
+    head.append(titleWrap, stats);
+    row.append(head);
+
+    const reasons = node('div', 'eff-reasons');
+    for (const reason of item.reasons) {
+      const value = reason.metric === 'cache' ? percent(reason.value) : reason.metric === 'input' ? compact(reason.value) : textMoney(reason.value);
+      const baseline = reason.metric === 'cache' ? percent(reason.baseline) : reason.metric === 'input' ? compact(reason.baseline) : textMoney(reason.baseline);
+      const label = reason.metric === 'cost' ? '费用较高' : reason.metric === 'input' ? '单条输入' : '缓存偏低';
+      const tag = node('span', `eff-reason-tag${reason.metric === 'cost' ? ' warn' : ''}`);
+      tag.append(document.createTextNode(`${label} `), node('strong', '', value), document.createTextNode(` · 中位 ${baseline}`));
+      reasons.append(tag);
+    }
+    row.append(reasons);
+    attention.append(row);
+  }
+  if (!data.attention.length) {
+    attention.append(node('div', 'empty-state', '当前没有达到规则阈值的会话。样本不足或数据不完整时不会强行标记。'));
+  }
+  const effMoreBtn = $('#eff-more');
+  effMoreBtn.hidden = data.attention.length <= ATTENTION_LIMIT;
+  effMoreBtn.textContent = state.showAllAttention
+    ? `收起到前 ${ATTENTION_LIMIT} 条会话`
+    : `展开全部 ${data.attention.length} 条会话`;
+
+  const body = $('#eff-models');
+  body.replaceChildren();
+  const visibleModels = state.showAllEffModels ? data.models : data.models.slice(0, TOP_LIMIT);
+  for (const model of visibleModels) {
+    const row = document.createElement('tr');
+    const name = node('td');
+    const button = node('button', 'model-name', model.label);
+    button.type = 'button';
+    button.title = model.label;
+    button.addEventListener('click', () => { state.filters.model = model.id; invalidateDiagnosis(); render(); });
+    name.append(button, node('span', 'model-meta', model.clients.join(' / ')));
+    row.append(
+      name,
+      node('td', 'num', String(model.sessionCount)),
+      node('td', 'num', model.messages === null ? '—' : String(model.messages)),
+      node('td', 'num', textMoney(model.perSession)),
+      node('td', 'num', textMoney(model.perMessage)),
+      node('td', 'num', textMoney(model.costPer1KOutput)),
+      node('td', 'num', percent(model.share)),
+    );
+    body.append(row);
+  }
+  if (!data.models.length) {
+    const row = document.createElement('tr');
+    const cell = node('td', 'empty-state', '当前范围没有模型记录');
+    cell.colSpan = 7;
+    row.append(cell);
+    body.append(row);
+  }
+  const effModelMore = $('#eff-model-more');
+  effModelMore.hidden = data.models.length <= TOP_LIMIT;
+  effModelMore.textContent = state.showAllEffModels
+    ? `收起到前 ${TOP_LIMIT} 个模型`
+    : `展开全部 ${data.models.length} 个模型`;
 }
 
 function renderStats() {
@@ -1424,6 +3322,7 @@ function renderProjects() {
   const moreBtn = $('#project-more');
   moreBtn.hidden = rows.length <= TOP_LIMIT;
   moreBtn.textContent = state.showAllProjects ? `收起到前 ${TOP_LIMIT} 个项目` : `展开全部 ${rows.length} 个项目`;
+  $('#project-body').classList.toggle('is-expanded', state.showAllProjects && rows.length > TOP_LIMIT);
 }
 
 function renderModels() {
@@ -1469,13 +3368,17 @@ function renderModels() {
     const nameCell = node('td');
     const button = node('button', 'model-name', item.label);
     button.type = 'button';
+    button.title = item.label;
     button.setAttribute('aria-pressed', String(selected));
     button.addEventListener('click', () => {
       state.filters.model = selected ? 'all' : item.id;
       state.showAllSessions = false;
       render();
     });
-    nameCell.append(button, node('span', 'model-meta', `${item.clients.join(' / ')} · ${item.sessionCount} 会话`));
+    const metaText = `${item.clients.join(' / ')} · ${item.sessionCount} 会话`;
+    const metaEl = node('span', 'model-meta', metaText);
+    metaEl.title = metaText;
+    nameCell.append(button, metaEl);
     row.append(nameCell);
 
     const tokensCell = node('td', 'num');
@@ -1497,6 +3400,7 @@ function renderModels() {
   const moreBtn = $('#model-more');
   moreBtn.hidden = rows.length <= TOP_LIMIT;
   moreBtn.textContent = state.showAllModels ? `收起到前 ${TOP_LIMIT} 个模型` : `展开全部 ${rows.length} 个模型`;
+  $('#model-body').classList.toggle('is-expanded', state.showAllModels && rows.length > TOP_LIMIT);
 }
 
 function renderSessions() {
@@ -1552,9 +3456,16 @@ function renderSessions() {
     : `显示全部 ${all.length} 条会话`;
 }
 
-function openSession(id) {
-  const session = querySessions().find(item => item.id === id);
-  if (!session) return;
+function openSession(id, fallbackSession = null) {
+  let session = querySessions().find(item => item.id === id);
+  if (!session && state.snapshot?.entries) {
+    session = groupAnalyticsSessions(state.snapshot.entries, { query: '', sort: 'recent' }).find(item => item.id === id);
+  }
+  if (!session && fallbackSession) session = fallbackSession;
+  if (!session) {
+    showToast('该会话不在当前日期快照中，可点击「恢复报告筛选」查看完整明细');
+    return;
+  }
   state.sessionId = id;
   $('#session-detail-title').textContent = session.title;
   $('#session-detail-subtitle').textContent = session.id;
@@ -1614,6 +3525,7 @@ function openSession(id) {
 function render() {
   if (!state.snapshot) return;
   renderFilterOptions();
+  renderEfficiency();
   renderStats();
   renderTrend();
   renderHours();
@@ -1697,6 +3609,7 @@ async function loadAnalytics(refresh = false) {
       state.previous = prevSnapshot;
       // 上一周期返回仅局部刷新 2 个环比文案，不重建整页图表与表格
       renderComparisonOnly();
+      renderEfficiency();
     } catch {
       if (requestId === state.requestId && state.snapshot) {
         $('#compare-token').textContent = '上一周期不可用';
@@ -1710,6 +3623,8 @@ for (const button of $$('[data-range]')) {
   button.addEventListener('click', () => {
     state.range = button.dataset.range;
     state.custom = null;
+    state.manualPrices = null;
+    invalidateDiagnosis();
     state.showAllSessions = false;
     void loadAnalytics();
   });
@@ -1732,6 +3647,8 @@ $('#custom-form').addEventListener('submit', event => {
   if (since > until) { $('#custom-error').textContent = '开始日期不能晚于结束日期'; return; }
   if (until > dayKey(new Date())) { $('#custom-error').textContent = '不能选择未来日期'; return; }
   state.custom = { since, until };
+  state.manualPrices = null;
+  invalidateDiagnosis();
   state.showAllSessions = false;
   $('#custom-dialog').close();
   void loadAnalytics();
@@ -1740,6 +3657,9 @@ $('#custom-form').addEventListener('submit', event => {
 for (const [selector, key] of [['#filter-client', 'client'], ['#filter-workspace', 'workspace'], ['#filter-model', 'model']]) {
   $(selector).addEventListener('change', event => {
     state.filters[key] = event.target.value;
+    state.manualPrices = null;
+    invalidateDiagnosis();
+    derived.snapshot = null;
     state.showAllSessions = false;
     render();
   });
@@ -1747,8 +3667,13 @@ for (const [selector, key] of [['#filter-client', 'client'], ['#filter-workspace
 
 $('#filter-reset').addEventListener('click', () => {
   state.filters = { client: 'all', workspace: 'all', model: 'all' };
+  state.manualPrices = null;
+  invalidateDiagnosis();
+  derived.snapshot = null;
   state.query = '';
   state.showAllSessions = false;
+  state.showAllAttention = false;
+  state.showAllEffModels = false;
   $('#session-search').value = '';
   render();
 });
@@ -1829,6 +3754,7 @@ $('#session-filter-project').addEventListener('click', () => {
   const session = querySessions().find(item => item.id === state.sessionId);
   if (!session?.workspace) return;
   state.filters.workspace = session.workspace.id;
+  invalidateDiagnosis();
   $('#session-dialog').close();
   render();
 });
@@ -1837,6 +3763,7 @@ $('#session-filter-model').addEventListener('click', () => {
   const session = querySessions().find(item => item.id === state.sessionId);
   if (!session?.models?.length) return;
   state.filters.model = session.models[0];
+  invalidateDiagnosis();
   $('#session-dialog').close();
   render();
 });
@@ -1845,7 +3772,276 @@ for (const button of $$('[data-close]')) {
   button.addEventListener('click', () => document.getElementById(button.dataset.close).close());
 }
 
+$('#efficiency-link').addEventListener('click', event => {
+  event.preventDefault();
+  history.pushState({}, '', `/efficiency?t=${encodeURIComponent(TOKEN)}`);
+  state.efficiency = true;
+  if (state.snapshot) render();
+});
+$('#home-link').addEventListener('click', event => {
+  event.preventDefault();
+  history.pushState({}, '', `/?t=${encodeURIComponent(TOKEN)}`);
+  state.efficiency = false;
+  if (state.snapshot) render();
+});
+window.addEventListener('popstate', () => {
+  state.efficiency = location.pathname === '/efficiency';
+  if (state.snapshot) render();
+});
 $('#analytics-retry').addEventListener('click', () => loadAnalytics());
+$('#eff-more').addEventListener('click', () => {
+  state.showAllAttention = !state.showAllAttention;
+  renderEfficiency();
+});
+$('#eff-model-more').addEventListener('click', () => {
+  state.showAllEffModels = !state.showAllEffModels;
+  renderEfficiency();
+});
+$('#diagnosis-config-toggle').addEventListener('click', () => {
+  state.diagnosisOpen = !state.diagnosisOpen;
+  renderDiagnosis();
+  if (state.diagnosisOpen && state.diagnosisDraft.provider) {
+    void loadDiagnosisModels(state.diagnosisDraft.provider);
+  }
+});
+$('#diagnosis-settings').addEventListener('toggle', event => {
+  state.diagnosisOpen = event.target.open;
+  $('#diagnosis-config-toggle').setAttribute('aria-expanded', String(state.diagnosisOpen));
+  if (state.diagnosisOpen && state.diagnosisDraft.provider) {
+    void loadDiagnosisModels(state.diagnosisDraft.provider);
+  }
+});
+$('#diagnosis-preset-quick').addEventListener('change', async event => {
+  const picked = diagnosisPresetById(event.target.value);
+  const wasClean = !isDiagnosisDirty();
+  state.diagnosisDraft.preset = picked.id;
+  state.diagnosisDraft.systemPrompt = picked.prompt;
+  state.diagnosisError = '';
+  if (state.diagnosisSaved.enabled && wasClean) {
+    try {
+      const saved = await api('/api/efficiency/diagnosis/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(state.diagnosisDraft),
+      });
+      state.diagnosisOptions = saved;
+      state.diagnosisSaved = normalizeDiagnosisSettings(saved.settings);
+      state.diagnosisDraft = { ...state.diagnosisSaved };
+      state.diagnosisTouched = false;
+      showToast(`已切换为「${picked.name}」，点击「诊断一次」生效`);
+    } catch (error) {
+      state.diagnosisTouched = true;
+      state.diagnosisError = error.message;
+    }
+  } else {
+    state.diagnosisTouched = true;
+  }
+  renderDiagnosis();
+});
+$('#diagnosis-prompt').addEventListener('input', event => {
+  state.diagnosisTouched = true;
+  state.diagnosisDraft.systemPrompt = event.target.value;
+  state.diagnosisError = '';
+  renderDiagnosis();
+});
+$('#diagnosis-prompt-reset').addEventListener('click', () => {
+  const preset = diagnosisPresetById(state.diagnosisDraft.preset);
+  state.diagnosisTouched = true;
+  state.diagnosisDraft.systemPrompt = preset.prompt;
+  state.diagnosisError = '';
+  renderDiagnosis();
+  showToast(`已恢复「${preset.name}」默认提示词`);
+});
+$('#diagnosis-provider').addEventListener('change', event => {
+  const nextProvider = event.target.value;
+  state.diagnosisOpen = true;
+  state.diagnosisTouched = true;
+  state.diagnosisDraft.provider = nextProvider;
+  const providerMeta = (state.diagnosisOptions?.providers || []).find(item => item.name === nextProvider);
+  state.diagnosisDraft.model = providerMeta?.model || '';
+  state.diagnosisError = '';
+  invalidateDiagnosis();
+  renderDiagnosis();
+  if (nextProvider && providerMeta?.ready && providerMeta?.supported) {
+    void loadDiagnosisModels(nextProvider, { autoFill: true });
+  }
+});
+$('#diagnosis-model').addEventListener('input', event => {
+  state.diagnosisTouched = true;
+  state.diagnosisDraft.model = event.target.value;
+  state.diagnosisError = '';
+  invalidateDiagnosis();
+  renderDiagnosis();
+});
+$('#diagnosis-enabled').addEventListener('change', event => {
+  state.diagnosisOpen = true;
+  state.diagnosisTouched = true;
+  state.diagnosisDraft.enabled = event.target.checked;
+  state.diagnosisError = '';
+  invalidateDiagnosis();
+  renderDiagnosis();
+});
+$('#diagnosis-save').addEventListener('click', async () => {
+  state.diagnosisError = '';
+  try {
+    const saved = await api('/api/efficiency/diagnosis/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(state.diagnosisDraft),
+    });
+    state.diagnosisOptions = saved;
+    state.diagnosisSaved = normalizeDiagnosisSettings(saved.settings);
+    state.diagnosisDraft = { ...state.diagnosisSaved };
+    state.diagnosisTouched = false;
+    // 启用并保存后收起配置抽屉，让顶栏「诊断一次」和报告区成为视觉中心
+    if (state.diagnosisSaved.enabled) state.diagnosisOpen = false;
+    invalidateDiagnosis();
+    showToast(state.diagnosisSaved.enabled ? 'AI 诊断配置已保存，点击「诊断一次」生成报告' : 'AI 诊断已关闭');
+    renderDiagnosis();
+  } catch (error) {
+    state.diagnosisError = error.message;
+    renderDiagnosis();
+  }
+});
+$('#diagnosis-run').addEventListener('click', async () => {
+  if (state.diagnosisBusy) return;
+  const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const { summary, efficiency } = getDerived();
+  const attentionSnapshot = efficiency.attention.slice(0, 5);
+  const contextKey = diagnosisContextKey();
+  const contextLabel = diagnosisContextLabel();
+  const range = { ...state.snapshot.range };
+  const filters = { ...state.filters };
+  const baseline = {
+    rangeLabel: `${range.since.slice(5)} 至 ${range.until.slice(5)}`,
+    sessions: summary.sessionCount,
+    p90: textMoney(efficiency.costs.p90),
+    topShare: percent(efficiency.costs.topShare),
+    cacheShare: percent(efficiency.cache.share),
+  };
+  const attentionRefs = attentionSnapshot.map(item => ({
+    id: item.session.id,
+    title: item.session.title,
+    client: item.session.client,
+    cost: item.session.cost,
+    tokens: item.session.tokens,
+  }));
+  state.diagnosisBusy = true;
+  state.diagnosisRequestId = requestId;
+  state.diagnosisError = '';
+  state.diagnosisOpen = false;
+  renderDiagnosis();
+  try {
+    const result = await api('/api/efficiency/diagnosis/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        requestId,
+        payload: diagnosisPayload(),
+        meta: { contextKey, contextLabel, range, filters, baseline, attentionRefs },
+      }),
+    });
+    if (state.diagnosisRequestId === requestId) {
+      state.diagnosisCheckedActions = new Set(result.checkedActions || []);
+      state.diagnosisViewMode = 'structured';
+      state.diagnosisResult = {
+        ...result,
+        contextKey,
+        contextLabel,
+        range,
+        filters,
+        attentionSnapshot,
+        attentionRefs,
+        baseline,
+      };
+    }
+  } catch (error) {
+    if (state.diagnosisRequestId === requestId) state.diagnosisError = error.message;
+  } finally {
+    if (state.diagnosisRequestId === requestId) {
+      state.diagnosisBusy = false;
+      renderDiagnosis();
+    }
+  }
+});
+$('#diagnosis-cancel').addEventListener('click', async () => {
+  try { await api('/api/efficiency/diagnosis/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch {}
+  state.diagnosisBusy = false;
+  state.diagnosisRequestId = '';
+  state.diagnosisError = '已取消本次诊断请求';
+  renderDiagnosis();
+});
+for (const btn of $$('[data-diag-view]')) {
+  btn.addEventListener('click', () => {
+    state.diagnosisViewMode = btn.dataset.diagView;
+    renderDiagnosis();
+  });
+}
+$('#diagnosis-copy').addEventListener('click', async () => {
+  const text = state.diagnosisResult?.text;
+  if (!text) return;
+  try {
+    await copyToClipboard(text);
+    showToast('已复制诊断结论');
+  } catch {
+    showToast('复制失败，请手动选中复制');
+  }
+});
+$('#diagnosis-clear').addEventListener('click', async () => {
+  state.diagnosisResult = null;
+  state.diagnosisCheckedActions = new Set();
+  renderDiagnosis();
+  try {
+    await api('/api/efficiency/diagnosis/state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clear: true }),
+    });
+  } catch {}
+  showToast('已清空保存的诊断报告');
+});
+$('#diagnosis-restore-scope').addEventListener('click', () => {
+  const result = state.diagnosisResult;
+  if (!result) return;
+  if (result.filters) {
+    state.filters = {
+      client: result.filters.client || 'all',
+      workspace: result.filters.workspace || 'all',
+      model: result.filters.model || 'all',
+    };
+  }
+  state.manualPrices = null;
+  state.showAllSessions = false;
+  state.showAllAttention = false;
+  derived.snapshot = null;
+  const current = state.snapshot?.range;
+  if (result.range?.since && result.range?.until && (result.range.since !== current?.since || result.range.until !== current?.until)) {
+    state.custom = { since: result.range.since, until: result.range.until };
+    void loadAnalytics();
+  } else {
+    render();
+  }
+  showToast('已恢复该报告对应的筛选范围');
+});
+$('#diagnosis-rerun-current').addEventListener('click', () => {
+  if (!$('#diagnosis-run').disabled) $('#diagnosis-run').click();
+});
+$('#eff-manual-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const values = ['#eff-price-input', '#eff-price-read', '#eff-price-write'].map((selector) => Number($(selector).value));
+  if (!values.every((value) => Number.isFinite(value) && value >= 0)) {
+    $('#eff-savings').textContent = '手动试算失败：三项单价必须是非负数字。';
+    return;
+  }
+  const scope = manualCachePriceScope(getDerived().entries);
+  if (!scope.eligible) {
+    $('#eff-savings').textContent = '手动试算失败：请保留单一模型和计价渠道。';
+    return;
+  }
+  state.manualPrices = { input: values[0], cacheRead: values[1], cacheWrite: values[2] };
+  derived.snapshot = null;
+  render();
+});
 $('#analytics-refresh').addEventListener('click', () => loadAnalytics(true));
 
 // 监听容器尺寸变化重算响应式 SVG 视口并失效 rect 缓存
@@ -1879,6 +4075,7 @@ document.addEventListener('keydown', event => {
 renderWeek();
 setInterval(renderWeek, 60_000);
 void loadAnalytics();
+void loadDiagnosisOptions();
 </script>
 </body>
 </html>

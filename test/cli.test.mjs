@@ -150,7 +150,7 @@ test('CLI 帮助与 provider 列表只暴露 5 个公网 provider 及通用命�
 
   const list = spawnSync(process.execPath, [CLI_PATH, '--list-providers'], { encoding: 'utf8' });
   assert.equal(list.status, 0);
-  assert.deepEqual(list.stdout.trim().split('\n'), ['kimi', 'glm', 'codex', 'claude', 'grok']);
+  assert.deepEqual(list.stdout.trim().split('\n'), ['kimi', 'glm', 'codex', 'claude', 'grok', 'antigravity']);
   assert.match(help.stdout, /discover/);
 });
 

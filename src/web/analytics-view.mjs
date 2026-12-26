@@ -11,8 +11,15 @@ function roundPercent(value) {
   return Number(value.toFixed(2));
 }
 
-function sessionKey(entry) {
+export function sessionKey(entry) {
   return `${entry.client}:${entry.sessionId}`;
+}
+
+export function previousRange({ since, until }) {
+  const first = Date.parse(since);
+  const day = 86_400_000;
+  const iso = time => new Date(time).toISOString().slice(0, 10);
+  return { since: iso(first - (Date.parse(until) - first) - day), until: iso(first - day) };
 }
 
 export function filterAnalyticsEntries(snapshot, filters = {}) {

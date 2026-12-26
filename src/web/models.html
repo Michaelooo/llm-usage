@@ -147,6 +147,10 @@
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M7 15l4-5 3 3 5-7"/></svg>
         <span>资源分析</span>
       </a>
+      <a class="nav-link" href="/efficiency" id="efficiency-link">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 13l4-4M4.5 17a8 8 0 1 1 15 0H4.5Z"/></svg>
+        <span>效率分析</span>
+      </a>
       <a class="nav-link active" href="/models" id="models-link" aria-current="page">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h6"/></svg>
         <span>模型目录</span>
@@ -254,6 +258,7 @@ const $$ = selector => [...document.querySelectorAll(selector)];
 $('#home-link').href = `/?t=${encodeURIComponent(TOKEN)}`;
 $('[data-brand-link]').href = `/${`?t=${encodeURIComponent(TOKEN)}`}`;
 $('#models-link').href = `/models?t=${encodeURIComponent(TOKEN)}`;
+$('#efficiency-link').href = `/efficiency?t=${encodeURIComponent(TOKEN)}`;
 $('#config-link').href = `/config?t=${encodeURIComponent(TOKEN)}`;
 initThemeToggle('#theme-toggle');
 

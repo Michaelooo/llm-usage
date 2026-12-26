@@ -68,6 +68,12 @@ function makeMockProviders(overrides = {}) {
         return { lines: [{ label: '周额度', unit: '%', percent: 40, remaining: 60 }] };
       },
     },
+    antigravity: {
+      name: 'Antigravity',
+      async fetch() {
+        return { meta: 'agy CLI', lines: [{ label: 'Gemini 5小时', unit: '%', percent: 20, remaining: 80 }] };
+      },
+    },
   };
   return { ...base, ...overrides };
 }
@@ -151,6 +157,7 @@ test('扫描 3 类公网原生凭据源：不复制密钥且脱敏 DTO 零泄露
   writeFile(home, '.grok/auth.json', JSON.stringify({
     'https://auth.x.ai::super': { key: 'grok-native-token-123456', expires_at: new Date(Date.now() + 3600_000).toISOString() },
   }));
+  writeFile(home, '.local/bin/agy', '#!/bin/sh\n');
 
   const result = await discoverProviders({
     home,
@@ -169,6 +176,10 @@ test('扫描 3 类公网原生凭据源：不复制密钥且脱敏 DTO 零泄露
   assert.equal(byType.codex.source, '~/.codex/auth.json');
   assert.equal(byType.codex.preview, '5小时 12% · 周限额 34%');
   assert.equal(byType.grok.status, 'ready');
+
+  assert.equal(byType.antigravity.status, 'ready');
+  assert.equal(byType.antigravity.secretMode, 'native');
+  assert.equal(byType.antigravity.source, '~/.local/bin/agy');
 
   const serialized = JSON.stringify(result.publicCandidates);
   assert.equal(serialized.includes('codex-native-jwt-123456'), false);

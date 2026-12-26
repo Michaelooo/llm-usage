@@ -1,6 +1,6 @@
 # Provider 配置说明
 
-本项目内置五个公网 provider：Kimi Coding、GLM Coding Pro、Codex、Claude Code 和 Grok（SuperGrok）。
+本项目内置六个公网 provider：Kimi Coding、GLM Coding Pro、Codex、Claude Code、Grok（SuperGrok）和 Antigravity。
 这些 provider 读取的是各家客户端使用的用量接口，接口可能变化或失效，使用前请自行确认服务商的规则。
 
 ## 通用配置项
@@ -131,6 +131,30 @@ providers:
 - 团队账号的用量接口暂未开放（接口返回 `no personal team`）
 - 读取的是 `grok.com` 的 gRPC-web 端点 `GetGrokCreditsConfig`（非官方接口，响应按通用 protobuf 启发式解析），如服务端结构变更可能提示无法识别
 - 需要代理时与 Codex / Claude 一致走 `HTTPS_PROXY`
+
+---
+
+## Antigravity
+
+```yaml
+providers:
+  antigravity:
+    enabled: true
+    cli_path: "agy"
+    min_interval_sec: 300
+```
+
+| 字段 | 必填 | 环境变量 | 说明 |
+| --- | --- | --- | --- |
+| `enabled` | 是 | `LLM_USAGE_ANTIGRAVITY_ENABLED` | 是否启用，默认 `false` |
+| `cli_path` | 否 | `LLM_USAGE_ANTIGRAVITY_CLI_PATH` | 官方 `agy` 命令路径，默认 `agy`（PATH 未命中时自动回退 `~/.local/bin/agy`） |
+| `min_interval_sec` | 否 | `LLM_USAGE_ANTIGRAVITY_MIN_INTERVAL_SEC` | 防高频请求的本地缓存间隔（秒），默认 `300`，最低 `60` |
+
+合规与安全边界：
+- **零凭据接触**：不读取、不提取、不转发任何 Antigravity OAuth token，也不直连 Google 后端；仅通过 `execFile` 调用未修改的官方 `agy usage --json` 子进程并剥离全部 `LLM_USAGE_*` 环境变量。
+- **内置节流与退避**：`llm-usage -w` 默认 60 秒轮询时命中进程内 TTL 缓存，默认每 5 分钟（`300` 秒）才真正刷新一次；失败后应用冷却避免连续重试。
+- **仅支持额度查询**：不接入模型目录、连通性探测或 AI 智能诊断，符合官方服务条款。
+- **本地 Token 统计**：资源分析与效率分析的本地 Token 统计由 `@tokscale/cli` 纯离线扫描 `~/.gemini/antigravity-cli/conversations` 与 `~/.gemini/antigravity/conversations` 完成。
 
 ---
 

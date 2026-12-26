@@ -32,6 +32,8 @@
   --radius-md: 10px;
   --scrollbar-thumb: #9ca3af;
   --scrollbar-track: #eef0f4;
+  --icon-chevron-down: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6l4 4 4-4'/></svg>");
+  --icon-check: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'><path d='M3.5 8.5L6.5 11.5L12.5 4.5'/></svg>");
 }
 
 @media (prefers-color-scheme: dark) {
@@ -132,7 +134,7 @@ body {
   opacity: 1;
 }
 
-button, input, select { font: inherit; }
+button, input, select, textarea { font: inherit; }
 button { color: inherit; cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: 0.55; }
 a { color: inherit; text-decoration: none; }
@@ -142,6 +144,7 @@ button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 select:focus-visible,
+textarea:focus-visible,
 summary:focus-visible,
 [tabindex]:focus-visible {
   outline: 2px solid var(--accent);
@@ -407,11 +410,286 @@ h1 {
   background: var(--surface);
   color: var(--ink);
   font-size: 13px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .input:hover:not(:disabled),
 .select:hover:not(:disabled) {
   border-color: var(--ink-3);
+}
+
+.input:disabled,
+.select:disabled {
+  background: var(--surface-2);
+  color: var(--ink-3);
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+/* 非 base-select 浏览器下使用统一的自定义下拉箭头，避免原生控件视觉割裂 */
+@supports not (appearance: base-select) {
+  .select {
+    appearance: none;
+    padding-inline-end: 30px;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23596373' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6l4 4 4-4'/></svg>");
+    background-repeat: no-repeat;
+    background-position: right 9px center;
+    background-size: 14px 14px;
+  }
+}
+
+/* 渐进增强：支持 Customizable <select> 时连下拉弹层与选项一并对齐设计令牌 */
+@supports (appearance: base-select) {
+  .select,
+  .select::picker(select) {
+    appearance: base-select;
+  }
+
+  .select {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding-inline: 10px 8px;
+    min-width: 0;
+    overflow: clip;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .select::picker-icon {
+    content: "";
+    inline-size: 14px;
+    block-size: 14px;
+    flex-shrink: 0;
+    margin-inline-start: auto;
+    background-color: var(--ink-3);
+    mask: var(--icon-chevron-down) no-repeat center / contain;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .select::picker-icon {
+      transition: rotate 0.16s ease;
+    }
+  }
+
+  .select:open::picker-icon {
+    rotate: 180deg;
+  }
+
+  .select::picker(select) {
+    margin-block-start: 4px;
+    padding: 4px;
+    min-inline-size: anchor-size(width);
+    max-inline-size: min(440px, calc(100dvw - 24px));
+    max-block-size: min(320px, 50dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 12px 32px var(--shadow);
+  }
+
+  .select option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  .select option:hover:not(:disabled),
+  .select option:focus-visible {
+    background: var(--surface-2);
+  }
+
+  .select option:checked {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 500;
+  }
+
+  .select option:disabled {
+    color: var(--ink-3);
+    opacity: 0.62;
+    cursor: not-allowed;
+  }
+
+  .select option::checkmark {
+    color: var(--accent);
+    font-size: 12px;
+  }
+}
+
+/* 自定义语义 Switch 开关（保留原生 checkbox 语义、键盘交互与焦点可见性） */
+.toggle-switch {
+  appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  inline-size: 36px;
+  block-size: 20px;
+  flex: none;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-3);
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.toggle-switch::before {
+  content: "";
+  inline-size: 14px;
+  block-size: 14px;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px var(--shadow);
+  transform: translateX(2px);
+}
+
+.toggle-switch:checked {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+
+.toggle-switch:checked::before {
+  background: var(--accent-ink);
+  transform: translateX(18px);
+}
+
+.toggle-switch:hover:not(:disabled) {
+  border-color: var(--ink-3);
+}
+
+.toggle-switch:checked:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.toggle-switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .toggle-switch::before {
+    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+@media (forced-colors: active) {
+  .toggle-switch::before {
+    background: CanvasText;
+  }
+  .toggle-switch:checked {
+    background: Highlight;
+  }
+}
+
+/* 自定义勾选框（保留原生 checkbox 语义与键盘交互，用于诊断行动清单） */
+.check-box {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  inline-size: 16px;
+  block-size: 16px;
+  flex: none;
+  margin: 0;
+  border: 1.5px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--accent-ink);
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.check-box::before {
+  content: "";
+  inline-size: 12px;
+  block-size: 12px;
+  background-color: currentColor;
+  mask: var(--icon-check) no-repeat center / contain;
+  scale: 0;
+}
+
+.check-box:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.check-box:checked {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+
+.check-box:checked::before {
+  scale: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .check-box::before {
+    transition: scale 0.14s ease;
+  }
+}
+
+@media (forced-colors: active) {
+  .check-box::before {
+    background-color: CanvasText;
+  }
+}
+
+/* 统一自定义折叠指示器（替代原生黑色小三角） */
+.disclosure > summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure > summary::before {
+  content: "";
+  inline-size: 14px;
+  block-size: 14px;
+  flex-shrink: 0;
+  background-color: currentColor;
+  mask: var(--icon-chevron-down) no-repeat center / contain;
+  rotate: -90deg;
+}
+
+.disclosure[open] > summary::before {
+  rotate: 0deg;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .disclosure > summary::before {
+    transition: rotate 0.18s ease;
+  }
+}
+
+.disclosure::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+}
+
+.disclosure:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .disclosure::details-content {
+    transition: block-size 0.2s ease, content-visibility 0.2s ease;
+    transition-behavior: allow-discrete;
+  }
 }
 
 .segmented {
@@ -796,4 +1074,9 @@ dialog[open] {
 /* 保证带 [hidden] 的弹性/网格容器始终隐藏且无需 !important */
 html body [hidden] {
   display: none;
+}
+
+@media (max-width: 580px) {
+  .topnav .nav-link { padding: 0 2px; white-space: nowrap; }
+  .topnav .icon { display: none; }
 }

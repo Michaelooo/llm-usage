@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-const DISK_CACHE_VERSION = 2;
+const DISK_CACHE_VERSION = 3;
 const MAX_CACHED_RANGES = 8;
 
 export function defaultAnalyticsCachePath(env = process.env) {
@@ -13,6 +13,20 @@ export function defaultAnalyticsCachePath(env = process.env) {
 
 function finite(value) {
   return Number.isFinite(value) ? value : 0;
+}
+
+const usageFields = ['input', 'output', 'cacheRead', 'cacheWrite', 'messageCount', 'cost'];
+
+function usageQuality(item) {
+  const missingFields = usageFields.filter(key => !Number.isFinite(item[key]) || item[key] < 0);
+  const prices = item.cachePrices;
+  const quality = missingFields.length ? { missingFields } : {};
+  if (item.provider && prices?.provider === item.provider && prices.model === item.model
+    && prices.unit === 'USD/MTok' && prices.appliesToUsage === true
+    && ['input', 'cacheRead', 'cacheWrite'].every(key => Number.isFinite(prices[key]) && prices[key] >= 0)) {
+    quality.cachePrices = { input: prices.input, cacheRead: prices.cacheRead, cacheWrite: prices.cacheWrite };
+  }
+  return quality;
 }
 
 function optionalTime(value) {
@@ -218,6 +232,7 @@ export function normalizeAnalyticsReports({
       reasoning: finite(item.reasoning),
       messageCount: finite(item.messageCount),
       cost: finite(item.cost),
+      ...usageQuality(item),
       performance: performanceFor(item.performance),
       workspace: meta?.workspace || null,
       createdAt: meta?.createdAt ?? null,

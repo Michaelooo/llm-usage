@@ -3,6 +3,7 @@ import glm from './glm.mjs';
 import codex from './codex.mjs';
 import claude from './claude.mjs';
 import grok from './grok.mjs';
+import antigravity from './antigravity.mjs';
 import { resolveProviderType } from '../config.mjs';
 
 export const PROVIDERS = {
@@ -11,6 +12,7 @@ export const PROVIDERS = {
   codex,
   claude,
   grok,
+  antigravity,
 };
 
 // 一个 provider 实现可以有多个账号实例，label 用来在看板上区分它们

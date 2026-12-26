@@ -14,6 +14,7 @@ import {
 } from './config.mjs';
 import { readAccessTokenWithSource } from './providers/claude.mjs';
 import { parseGrokAuth } from './providers/grok.mjs';
+import { resolveAgyBinary } from './providers/antigravity.mjs';
 import { PROVIDERS } from './providers/index.mjs';
 import { fmtNumber, fmtUsd, oneLine, readCodexToken, redactSecrets } from './utils.mjs';
 import { maskSecret } from './web/schema.mjs';
@@ -41,7 +42,7 @@ const VENDOR_ENVS = [
   ['GLM_API_KEY', 'glm'],
 ];
 
-const NATIVE_PROVIDER_TYPES = new Set(['claude', 'codex', 'grok']);
+const NATIVE_PROVIDER_TYPES = new Set(['claude', 'codex', 'grok', 'antigravity']);
 
 const MISSING_HINTS = {
   claude: '登录 Claude Code 后自动识别 macOS Keychain / ~/.claude/.credentials.json',
@@ -49,6 +50,7 @@ const MISSING_HINTS = {
   grok: '运行 grok login 生成 ~/.grok/auth.json 后可自动发现',
   kimi: '配置 Kimi CLI（~/.kimi/config.toml）、OpenCode 或手动填写 API Key',
   glm: '在 Claude Code / OpenCode 配置 BigModel Coding Plan 或手动填写 API Key',
+  antigravity: '安装并登录 Antigravity CLI（运行 agy login）后可自动发现',
 };
 
 // ── 轻量纯 JS 解析器（JSONC / 简单 TOML）────────────────────────
@@ -451,6 +453,26 @@ function collectLocalCandidates({ home, env, providers, readClaudeToken }) {
     }
   }
 
+  if (Object.hasOwn(providers, 'antigravity')) {
+    const envOverride = Boolean(env.LLM_USAGE_ANTIGRAVITY_CLI_PATH?.trim());
+    const cliPath = env.LLM_USAGE_ANTIGRAVITY_CLI_PATH?.trim() || 'agy';
+    const resolved = resolveAgyBinary(cliPath, { home, env });
+    if (resolved) {
+      add({
+        priority: 20,
+        type: 'antigravity',
+        source: envOverride ? `${formatDisplayPath(resolved, home)} (LLM_USAGE_ANTIGRAVITY_CLI_PATH)` : formatDisplayPath(resolved, home),
+        sourceKind: 'native',
+        secretMode: envOverride ? 'env' : 'native',
+        maskedCredential: '官方 agy CLI',
+        dedupKey: `antigravity:native:${normalizePathForCompare(resolved, home)}`,
+        verifyConfig: { cli_path: resolved, min_interval_sec: 300 },
+        configPatch: envOverride ? null : { cli_path: cliPath, min_interval_sec: 300 },
+        rawSecrets: [],
+      });
+    }
+  }
+
   // 3) 官方 AI 编程工具配置文件（纯 JS 只读解析）
   // 3a. Claude Code settings.json & settings.local.json
   const claudeDir = env.CLAUDE_CONFIG_DIR?.trim() || join(home, '.claude');
@@ -694,6 +716,12 @@ function matchesNativeEntry(type, candidate, entry, home) {
     const a = normalizePathForCompare(candidate.verifyConfig?.auth_path || defaultPath, home);
     const b = normalizePathForCompare(entry.auth_path || defaultPath, home);
     return a === b;
+  }
+  if (type === 'antigravity') {
+    const a = normalizePathForCompare(candidate.verifyConfig?.cli_path || 'agy', home);
+    const bRaw = (entry.cli_path || 'agy').trim();
+    if (bRaw === 'agy') return a.endsWith('/agy') || a === 'agy';
+    return a === normalizePathForCompare(bRaw, home);
   }
   return true;
 }

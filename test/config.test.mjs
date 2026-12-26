@@ -94,6 +94,27 @@ test('所有 Provider 的敏感配置都可由环境变量提供并自动启用'
   ]);
 });
 
+test('Antigravity 默认使用 agy CLI 与 300s 节流缓存，支持环境变量和多实例继承', () => {
+  const defaults = resolveConfig({}, {});
+  assert.equal(defaults.providers.antigravity.enabled, false);
+  assert.equal(defaults.providers.antigravity.cli_path, 'agy');
+  assert.equal(defaults.providers.antigravity.min_interval_sec, 300);
+
+  const config = resolveConfig({
+    providers: { 'antigravity-2': { type: 'antigravity', enabled: true, label: '备用' } },
+  }, {
+    LLM_USAGE_ANTIGRAVITY_ENABLED: 'true',
+    LLM_USAGE_ANTIGRAVITY_CLI_PATH: '/opt/bin/agy',
+    LLM_USAGE_ANTIGRAVITY_MIN_INTERVAL_SEC: '600',
+  });
+  assert.equal(config.providers.antigravity.enabled, true);
+  assert.equal(config.providers.antigravity.cli_path, '/opt/bin/agy');
+  assert.equal(config.providers.antigravity.min_interval_sec, 600);
+  assert.equal(config.providers['antigravity-2'].cli_path, 'agy');
+  assert.equal(config.providers['antigravity-2'].min_interval_sec, 300);
+  assert.deepEqual(Object.keys(config.providers).slice(-2), ['antigravity', 'antigravity-2']);
+});
+
 test('额外账号实例继承 type 的默认值，并紧跟它的 type 排列', () => {
   const config = resolveConfig({
     providers: {

@@ -22,6 +22,7 @@ import {
 import { redactSecrets } from '../utils.mjs';
 import { createAnalyticsService, defaultAnalyticsCachePath } from './analytics.mjs';
 import { createModelDirectoryService } from './models.mjs';
+import { createDiagnosisController } from './diagnosis.mjs';
 import { applyDiscoveredCandidates, discoverProviders } from '../discover.mjs';
 import {
   applyFormToStored,
@@ -510,14 +511,30 @@ async function handleAnalytics(req, res, url, context) {
   }
 }
 
+async function handleDiagnosis(req, res, context, action) {
+  try {
+    if (action === 'options' && req.method === 'GET') { sendJson(res, 200, context.diagnosis.options(), req); return; }
+    if (action === 'config' && req.method === 'POST') { sendJson(res, 200, context.diagnosis.save(JSON.parse(await readBody(req))), req); return; }
+    if (action === 'run' && req.method === 'POST') { sendJson(res, 200, await context.diagnosis.run(JSON.parse(await readBody(req))), req); return; }
+    if (action === 'cancel' && req.method === 'POST') { sendJson(res, 200, context.diagnosis.cancel(), req); return; }
+    if (action === 'state' && req.method === 'POST') { sendJson(res, 200, context.diagnosis.updateResultState(JSON.parse(await readBody(req))), req); return; }
+    sendJson(res, 404, { error: 'Not Found' }, req);
+  } catch (error) {
+    const status = /请求体解析|配置|关闭|进行中|无效|超出限制/.test(error?.message || '') ? 400 : 500;
+    sendJson(res, status, { error: redactSecrets(error?.message || String(error)) }, req);
+  }
+}
+
 function createHandler(context) {
   const staticAssets = {
+    '/efficiency.mjs': { file: new URL('./efficiency.mjs', import.meta.url), type: 'text/javascript; charset=utf-8' },
     '/analytics-view.mjs': { file: ANALYTICS_VIEW_MODULE, type: 'text/javascript; charset=utf-8' },
     '/ui.css': { file: UI_CSS, type: 'text/css; charset=utf-8' },
     '/ui.js': { file: UI_JS, type: 'text/javascript; charset=utf-8' },
   };
   const pages = {
     '/': DASHBOARD_HTML,
+    '/efficiency': DASHBOARD_HTML,
     '/models': MODELS_HTML,
     '/config': APP_HTML,
   };
@@ -570,6 +587,16 @@ function createHandler(context) {
         await handleProbeModels(req, res, context);
       } else if (req.method === 'GET' && url.pathname === '/api/analytics') {
         await handleAnalytics(req, res, url, context);
+      } else if (url.pathname === '/api/efficiency/diagnosis/options') {
+        await handleDiagnosis(req, res, context, 'options');
+      } else if (url.pathname === '/api/efficiency/diagnosis/config') {
+        await handleDiagnosis(req, res, context, 'config');
+      } else if (url.pathname === '/api/efficiency/diagnosis/run') {
+        await handleDiagnosis(req, res, context, 'run');
+      } else if (url.pathname === '/api/efficiency/diagnosis/cancel') {
+        await handleDiagnosis(req, res, context, 'cancel');
+      } else if (url.pathname === '/api/efficiency/diagnosis/state') {
+        await handleDiagnosis(req, res, context, 'state');
       } else if (req.method === 'GET' && url.pathname === '/api/config') {
         await handleGetConfig(res, context);
       } else if (req.method === 'GET' && url.pathname === '/api/secret') {
@@ -621,7 +648,9 @@ export function startWebServer({
     discoverCache: null,
     analyticsService: resolvedAnalytics,
     modelDirectoryService: null,
+    diagnosis: null,
   };
+  context.diagnosis = createDiagnosisController({ configPath, env, providerOverrides });
   context.modelDirectoryService = createModelDirectoryService({
     configPath,
     env,
@@ -645,6 +674,7 @@ export function startWebServer({
           if (closePromise) return closePromise;
           context.discoverCache = null;
           context.modelDirectoryService.close();
+          context.diagnosis.close();
           context.analyticsService.close();
           closePromise = new Promise(done => server.close(done));
           return closePromise;

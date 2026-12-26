@@ -29,6 +29,11 @@ export const DEFAULT_PROVIDERS = {
     enabled: false,
     auth_path: join(homedir(), '.grok/auth.json'),
   },
+  antigravity: {
+    enabled: false,
+    cli_path: 'agy',
+    min_interval_sec: 300,
+  },
 };
 
 // watch 为顶层配置节：刷新节奏是全局行为，不属于任何单个 provider
@@ -73,6 +78,11 @@ export const ENV_CONFIG = {
   grok: {
     enabled: { name: 'LLM_USAGE_GROK_ENABLED', type: 'boolean' },
     auth_path: { name: 'LLM_USAGE_GROK_AUTH_PATH', enablesProvider: true },
+  },
+  antigravity: {
+    enabled: { name: 'LLM_USAGE_ANTIGRAVITY_ENABLED', type: 'boolean' },
+    cli_path: { name: 'LLM_USAGE_ANTIGRAVITY_CLI_PATH' },
+    min_interval_sec: { name: 'LLM_USAGE_ANTIGRAVITY_MIN_INTERVAL_SEC', type: 'positiveNumber' },
   },
 };
 

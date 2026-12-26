@@ -221,6 +221,10 @@ export async function configureProviders({
     } else if (key === 'grok') {
       cfg.auth_path = candidate?.configPatch?.auth_path || old.auth_path || join(home, '.grok/auth.json');
       log(`  Grok 将自动读取 ${cfg.auth_path}（如未登录或过期请运行 grok login）`);
+    } else if (key === 'antigravity') {
+      cfg.cli_path = candidate?.configPatch?.cli_path || old.cli_path || 'agy';
+      cfg.min_interval_sec = old.min_interval_sec ?? 300;
+      log(`  Antigravity 将通过官方 agy usage --json 查询配额并启用本地缓存（最小间隔 ${cfg.min_interval_sec} 秒）`);
     }
     providers[key] = cfg;
   }

@@ -61,8 +61,14 @@ test('内置 provider 标注环境变量覆盖，额外实例不标注', () => {
 
 test('未配置的 provider 也出现在视图里，且顺序与看板一致', () => {
   const view = buildConfigView({ stored, env: {}, configPath: '/tmp/config.yaml' });
-  assert.deepEqual(view.providers.map(entry => entry.name), ['kimi', 'kimi-2', 'glm', 'codex', 'claude', 'grok']);
+  assert.deepEqual(view.providers.map(entry => entry.name), ['kimi', 'kimi-2', 'glm', 'codex', 'claude', 'grok', 'antigravity']);
   assert.equal(providerIn(view, 'codex').enabled, false);
+
+  const antigravity = providerIn(view, 'antigravity');
+  assert.equal(antigravity.typeName, 'Antigravity');
+  assert.deepEqual(antigravity.fields.map(field => field.key), ['cli_path', 'min_interval_sec']);
+  assert.equal(antigravity.fields.some(field => field.type === 'secret'), false);
+  assert.deepEqual(view.types.at(-1), { type: 'antigravity', name: 'Antigravity' });
 });
 
 test('配置含未知 provider 时表单跳过它而不是抛错', () => {
@@ -71,7 +77,7 @@ test('配置含未知 provider 时表单跳过它而不是抛错', () => {
     env: {},
     configPath: '/tmp/config.yaml',
   });
-  assert.deepEqual(view.providers.map(entry => entry.name), ['kimi', 'glm', 'codex', 'claude', 'grok']);
+  assert.deepEqual(view.providers.map(entry => entry.name), ['kimi', 'glm', 'codex', 'claude', 'grok', 'antigravity']);
 });
 
 test('保存保留表单管不到的手写字段', () => {
@@ -169,12 +175,16 @@ test('必填校验按「表单值 + 盘上旧值」算生效值', () => {
   }, stored), []);
 });
 
-test('刷新间隔的下限会被拦下', () => {
+test('刷新间隔与数字字段的下限会被拦下', () => {
   const errors = validateForm({
-    providers: [{ name: 'kimi', originalName: 'kimi', type: 'kimi', enabled: true, label: '', fields: { api_key: null } }],
+    providers: [
+      { name: 'kimi', originalName: 'kimi', type: 'kimi', enabled: true, label: '', fields: { api_key: null } },
+      { name: 'antigravity', originalName: 'antigravity', type: 'antigravity', enabled: true, label: '', fields: { cli_path: 'agy', min_interval_sec: '30' } },
+    ],
     watch: { quota_interval_sec: '5', token_interval_sec: '30' },
   }, stored);
   const paths = errors.map(error => error.path);
+  assert.ok(paths.includes('antigravity.min_interval_sec'));
   assert.ok(paths.includes('watch.quota_interval_sec'));
   assert.ok(paths.includes('watch.token_interval_sec'));
 });
